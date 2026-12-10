@@ -10,14 +10,15 @@
 | Стратегия: цели, этапы, KPI, версии плана | готово |
 | Задачи: быстрое создание, канбан, список, зависимости, проверка переноса | готово |
 | Главная руководителя и сотрудника, центр уведомлений | готово |
-| Календарь, Гант, MFA для собственников, приглашения сотрудников | этап 1, в работе |
+| Календарь (месяц, неделя, день) и Гант с проверкой переноса | готово |
+| MFA для собственников, приглашения сотрудников | этап 1, в работе |
 | Продажи, производство, режим цеха, закупки, склад | этап 2 |
 | Финансы, прогнозы, сценарии, Telegram | этап 3 |
 
 ## Стек
 
 - **Backend:** Python 3.12, Django 5.2, Django REST Framework, PostgreSQL 16, Celery + Redis.
-- **Frontend:** React 19, TypeScript, Vite, Mantine, TanStack Query, dnd-kit.
+- **Frontend:** React 19, TypeScript, Vite, Mantine, TanStack Query, dnd-kit, FullCalendar, SVAR Gantt (MIT).
 - **Развёртывание:** Docker Compose на VM в Yandex Cloud, Managed PostgreSQL, Object Storage, Lockbox.
 
 ## Локальный запуск для разработки
