@@ -31,7 +31,7 @@ async function ensureCsrf(): Promise<string> {
   return token || ''
 }
 
-export async function api<T = unknown>(path: string, options: { method?: string; body?: unknown; params?: Record<string, unknown> } = {}): Promise<T> {
+export async function api<T = unknown>(path: string, options: { method?: string; body?: unknown; params?: Record<string, unknown>; idempotencyKey?: string } = {}): Promise<T> {
   const method = options.method || 'GET'
   const url = new URL('/api/v1' + path, window.location.origin)
   for (const [k, v] of Object.entries(options.params || {})) {
@@ -41,6 +41,7 @@ export async function api<T = unknown>(path: string, options: { method?: string;
   if (method !== 'GET') {
     headers['Content-Type'] = 'application/json'
     headers['X-CSRFToken'] = await ensureCsrf()
+    if (options.idempotencyKey) headers['Idempotency-Key'] = options.idempotencyKey
   }
   const res = await fetch(url, {
     method,

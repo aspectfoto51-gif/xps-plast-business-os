@@ -13,8 +13,13 @@ import { SettingsPage } from './pages/SettingsPage'
 import { NotificationsPage } from './pages/NotificationsPage'
 import { StrategyPage } from './pages/StrategyPage'
 import { TasksPage } from './pages/TasksPage'
+import { SalesPage } from './pages/SalesPage'
+import { ProductionPage } from './pages/ProductionPage'
+import { WorkshopPage } from './pages/WorkshopPage'
+import { InventoryPage } from './pages/InventoryPage'
+import { ProcurementPage } from './pages/ProcurementPage'
 
-const SOON = ['sales', 'production', 'workshop', 'procurement', 'inventory', 'finance', 'analytics']
+const SOON = ['finance', 'analytics']
 
 export default function App() {
   const { me, loading, can } = useAuth()
@@ -47,6 +52,11 @@ export default function App() {
         <Route path="/gantt" element={<GanttPage />} />
         <Route path="/notifications" element={<NotificationsPage />} />
         <Route path="/settings" element={<SettingsPage />} />
+        {can('sales.view') && <Route path="/sales" element={<SalesPage />} />}
+        {can('production.view') && <Route path="/production" element={<ProductionPage />} />}
+        {can('production.edit') && <Route path="/workshop" element={<WorkshopPage />} />}
+        {can('inventory.view') && <Route path="/inventory" element={<InventoryPage />} />}
+        {can('procurement.view') && <Route path="/procurement" element={<ProcurementPage />} />}
         {SOON.map((s) => <Route key={s} path={`/${s}`} element={<ComingSoonPage section={s} />} />)}
         <Route path="*" element={<Navigate to="/" replace />} />
       </Route>

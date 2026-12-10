@@ -88,7 +88,8 @@ def material_status(job: ProductionJob) -> list[dict]:
     for jm in job.materials.select_related("material"):
         issued = -(job.movements.filter(material=jm.material, status="posted").aggregate(s=Sum("delta"))["s"] or ZERO)
         need = max(jm.planned_qty - issued, ZERO)
-        available = stock.on_hand(jm.material_id) - stock.reserved(jm.material_id, exclude_job=job)
+        on_hand = stock.on_hand(jm.material_id)
+        available = on_hand - stock.reserved(jm.material_id, exclude_job=job)
         rows.append(
             {
                 "material_id": str(jm.material_id),
@@ -97,6 +98,7 @@ def material_status(job: ProductionJob) -> list[dict]:
                 "planned": jm.planned_qty,
                 "issued": issued,
                 "need": need,
+                "on_hand": on_hand,
                 "available": available,
                 "shortage": max(need - available, ZERO),
             }
@@ -276,14 +278,24 @@ def load(organization, start_date: date, days: int = 14, resource=None) -> dict:
         downtime[dt.date] += dt.hours
     avg_rate = CapacityNorm.objects.filter(resource=resource).aggregate(a=Avg("m2_per_hour"))["a"]
     potential = defaultdict(Decimal)
+    per_day = resource.hours_per_day or Decimal(8)
     for deal in Deal.objects.filter(
         organization=organization,
         status__in=Deal.OPEN,
         expected_production_date__range=(start_date, end),
         area_m2__isnull=False,
     ):
-        if avg_rate:
-            potential[deal.expected_production_date] += deal.area_m2 * deal.probability / 100 / Decimal(avg_rate)
+        if not avg_rate:
+            continue
+        # потенциальные часы раскладываются по рабочим дням начиная с ожидаемой даты, не больше дневной мощности
+        left = deal.area_m2 * deal.probability / 100 / Decimal(avg_rate)
+        d = deal.expected_production_date
+        while left > 0 and d <= end:
+            if cal.is_workday(d):
+                chunk = min(left, per_day)
+                potential[d] += chunk
+                left -= chunk
+            d += timedelta(days=1)
 
     rows = []
     for i in range(days):
