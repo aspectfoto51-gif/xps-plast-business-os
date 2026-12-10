@@ -9,6 +9,7 @@ import 'dayjs/locale/ru'
 import '@mantine/core/styles.css'
 import '@mantine/dates/styles.css'
 import '@mantine/notifications/styles.css'
+import './print.css'
 import App from './App'
 import { AuthProvider } from './auth/AuthContext'
 

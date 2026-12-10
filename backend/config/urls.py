@@ -62,6 +62,7 @@ api = [
     path("auth/invitations/<str:token>/", identity.invitation),
     path("auth/password-reset/<str:uidb64>/<str:token>/", identity.password_reset_confirm),
     path("auth/notify-settings/", notif.notify_settings),
+    path("org-settings/", identity.org_settings),
     path("auth/telegram/", notif.telegram_link),
     path("auth/telegram/test/", notif.telegram_test),
     path("telegram/webhook/<str:secret>/", notif.telegram_webhook),

@@ -13,7 +13,7 @@ from apps.core.exceptions import BusinessRuleError
 from apps.core.permissions import require
 
 from . import mfa, services
-from .models import Department, Role, User
+from .models import Department, Organization, Role, User
 from .serializers import (
     AcceptInvitationSerializer,
     DepartmentSerializer,
@@ -260,3 +260,29 @@ class DepartmentViewSet(viewsets.ReadOnlyModelViewSet):
 
     def get_queryset(self):
         return Department.objects.filter(organization=self.request.user.organization).order_by("name")
+
+
+@api_view(["GET", "PUT"])
+def org_settings(request):
+    """Правила организации: денежный буфер, порог перегрузки, блок старта без сырья и т. п."""
+    from apps.audit.services import record
+
+    org = request.user.organization
+    if request.method == "PUT":
+        if not request.user.has_code("admin.settings"):
+            raise BusinessRuleError("Недостаточно прав.", code="forbidden")
+        before = dict(org.settings or {})
+        clean = {}
+        for k, default in Organization.DEFAULT_RULES.items():
+            if k not in request.data:
+                continue
+            v = request.data[k]
+            try:
+                clean[k] = bool(v) if isinstance(default, bool) else max(0, int(v))
+            except (TypeError, ValueError) as e:
+                raise BusinessRuleError("Неверное значение.", field_errors={k: ["Число."]}) from e
+        org.settings = {**before, **clean}
+        org.save(update_fields=["settings"])
+        org.organization_id = org.pk  # журнал аудита ожидает поле организации у сущности
+        record(request, org, "settings", before=before, after=org.settings)
+    return Response({k: org.rule(k) for k in Organization.DEFAULT_RULES})

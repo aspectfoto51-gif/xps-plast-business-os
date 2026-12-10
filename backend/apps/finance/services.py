@@ -650,7 +650,7 @@ def baseline(organization, days: int = 90, today: date | None = None) -> dict:
         "area_m2": q2(area * k),
         "price_per_m2": q2(revenue / area) if area else None,
         "material_per_m2": None if missing or not area else q2(mat_cost / area),
-        "direct_per_m2": q2(direct / (area * k)) if area else None,
+        "direct_per_m2": q2(direct / area) if area else None,
         "fixed_per_month": q2(fixed),
         "capacity_m2_per_month": q2(capacity_m2),
         "missing": sorted(set(missing)),

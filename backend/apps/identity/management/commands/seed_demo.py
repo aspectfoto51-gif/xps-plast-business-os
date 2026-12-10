@@ -151,6 +151,9 @@ class Command(BaseCommand):
         task("Согласовать поставку FRP-листа", partner, -1, -5, "cross", children[1], prio="P1")
         task("Проверить остатки клея", master, 0, 0, "department")
         task("Личное: встреча с бухгалтером", evgeny, 2, None, "personal")
+        from apps.signals.engine import run_rules
+
+        run_rules(org)
         self.stdout.write(
-            self.style.SUCCESS(f"Демо готово. Логины: evgeny, partner, sales, master; пароль: {password}")
+            self.style.SUCCESS(f"Демо готово. Логины: evgeny, partner, sales, master, finance; пароль: {password}")
         )

@@ -4,7 +4,6 @@ import { useAuth } from './auth/AuthContext'
 import { AppLayout } from './layout/AppLayout'
 import { CalendarPage } from './pages/CalendarPage'
 import { GanttPage } from './pages/GanttPage'
-import { ComingSoonPage } from './pages/ComingSoonPage'
 import { HomePage } from './pages/HomePage'
 import { InvitePage, ResetPasswordPage } from './pages/InvitePage'
 import { LoginPage } from './pages/LoginPage'
@@ -18,8 +17,9 @@ import { ProductionPage } from './pages/ProductionPage'
 import { WorkshopPage } from './pages/WorkshopPage'
 import { InventoryPage } from './pages/InventoryPage'
 import { ProcurementPage } from './pages/ProcurementPage'
+import { FinancePage } from './pages/FinancePage'
+import { AnalyticsPage } from './pages/AnalyticsPage'
 
-const SOON = ['finance', 'analytics']
 
 export default function App() {
   const { me, loading, can } = useAuth()
@@ -57,7 +57,8 @@ export default function App() {
         {can('production.edit') && <Route path="/workshop" element={<WorkshopPage />} />}
         {can('inventory.view') && <Route path="/inventory" element={<InventoryPage />} />}
         {can('procurement.view') && <Route path="/procurement" element={<ProcurementPage />} />}
-        {SOON.map((s) => <Route key={s} path={`/${s}`} element={<ComingSoonPage section={s} />} />)}
+        {can('finance.view') && <Route path="/finance" element={<FinancePage />} />}
+        <Route path="/analytics" element={<AnalyticsPage />} />
         <Route path="*" element={<Navigate to="/" replace />} />
       </Route>
     </Routes>

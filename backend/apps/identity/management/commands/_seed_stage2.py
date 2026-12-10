@@ -37,9 +37,9 @@ def seed(org, owner, manager, master):
     s2 = Supplier.objects.create(organization=org, name="ООО «ПолимерТорг»", phone="+7 495 100-00-02", lead_time_days=5)
     mats = {}
     for sku, name, kind, unit, price, mn, tgt, sup, lt, pack in [
-        ("FRP-12", "Лист FRP 1,2 мм", "frp", "m2", "520", 500, 2500, s1, 10, 100),
-        ("XPS-100", "Плита XPS 100 мм", "xps", "m2", "380", 300, 1500, s2, 5, 50),
-        ("GL-PU", "Клей полиуретановый", "glue", "kg", "410", 100, 600, s2, 5, 20),
+        ("FRP-12", "Лист FRP 1,2 мм", "frp", "m2", "290", 500, 2500, s1, 10, 100),
+        ("XPS-100", "Плита XPS 100 мм", "xps", "m2", "300", 300, 1500, s2, 5, 50),
+        ("GL-PU", "Клей полиуретановый", "glue", "kg", "350", 100, 600, s2, 5, 20),
         ("FL-01", "Плёнка защитная", "packaging", "m2", "12", 500, 3000, s2, 5, 500),
     ]:
         mats[sku] = Material.objects.create(
@@ -81,7 +81,7 @@ def seed(org, owner, manager, master):
         expected_date=today + timedelta(days=4),
         created_by=owner,
     )
-    PurchaseItem.objects.create(order=po, material=mats["XPS-100"], quantity=600, price=D("375"))
+    PurchaseItem.objects.create(order=po, material=mats["XPS-100"], quantity=600, price=D("295"))
 
     customers = [
         Customer.objects.create(

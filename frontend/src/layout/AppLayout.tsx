@@ -24,8 +24,8 @@ const ITEMS: Item[] = [
   { to: '/workshop', label: 'Режим цеха', icon: IconTool, perm: 'production.edit' },
   { to: '/procurement', label: 'Закупки', icon: IconTruckDelivery, perm: 'procurement.view' },
   { to: '/inventory', label: 'Склад', icon: IconBuildingWarehouse, perm: 'inventory.view' },
-  { to: '/finance', label: 'Финансы', icon: IconCoin, perm: 'finance.view', soon: 'этап 3' },
-  { to: '/analytics', label: 'Аналитика', icon: IconChartBar, soon: 'этап 3' },
+  { to: '/finance', label: 'Финансы', icon: IconCoin, perm: 'finance.view' },
+  { to: '/analytics', label: 'Аналитика', icon: IconChartBar },
   { to: '/notifications', label: 'Уведомления', icon: IconBell },
   { to: '/settings', label: 'Настройки', icon: IconSettings },
 ]

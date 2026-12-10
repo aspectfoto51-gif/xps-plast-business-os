@@ -59,10 +59,11 @@ export function HomePage() {
       {data.tiles.length > 0 && (
         <SimpleGrid cols={{ base: 2, sm: 3, lg: 6 }}>
           {data.tiles.map((tile) => (
-            <Card key={tile.key} withBorder padding="sm">
+            <Card key={tile.key} withBorder padding="sm" component={Link} to={tile.link}
+              style={{ borderLeft: tile.level === 'critical' ? '4px solid var(--mantine-color-red-6)' : tile.level === 'warning' ? '4px solid var(--mantine-color-yellow-5)' : undefined }}>
               <Text size="xs" c="dimmed">{tile.title}</Text>
-              <Text fw={700} size="xl">{tile.value ?? '—'}</Text>
-              {tile.status === 'no_data' && <Text size="xs" c="dimmed">{tile.hint}</Text>}
+              <Text fw={700} size="xl" c={tile.level === 'critical' ? 'red' : undefined}>{tile.value ?? 'нет данных'}</Text>
+              {tile.hint && <Text size="xs" c="dimmed" lineClamp={2}>{tile.hint}</Text>}
             </Card>
           ))}
         </SimpleGrid>

@@ -102,6 +102,8 @@ export interface Tile {
   status: string
   value: string | null
   hint: string
+  level: 'ok' | 'info' | 'warning' | 'critical'
+  link: string
 }
 
 export interface Dashboard {

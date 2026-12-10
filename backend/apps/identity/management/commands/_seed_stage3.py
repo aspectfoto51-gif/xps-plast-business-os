@@ -19,69 +19,91 @@ def seed(org, owner, manager, master):
     fin.ensure_categories(org)
     cat = {c.name: c for c in Category.objects.filter(organization=org)}
     bank = Account.objects.create(
-        organization=org, name="Расчётный счёт", opening_balance=D("3200000"), opening_date=today - timedelta(days=90)
+        organization=org, name="Расчётный счёт", opening_balance=D("1800000"), opening_date=today - timedelta(days=90)
     )
     cash = Account.objects.create(
         organization=org, name="Касса", kind="cash", opening_balance=D("40000"), opening_date=today - timedelta(days=90)
     )
 
-    # Исторический отгруженный заказ: выручка и себестоимость для P&L
-    cust = Customer.objects.filter(organization=org).first()
+    # История отгруженных заказов: выручка, себестоимость и аналитика по месяцам
     from apps.catalog.models import ProductType
+    from apps.inventory import services as stock
 
-    wall = ProductType.objects.filter(organization=org).order_by("name").last()
-    o = Order.objects.create(
-        organization=org,
-        number=sales.next_order_number(org),
-        customer=cust,
-        manager=manager,
-        status="agreed",
-        due_date=today - timedelta(days=18),
-        vat_mode="included",
-        vat_rate=20,
-    )
-    OrderItem.objects.create(
-        order=o,
-        product_type=wall,
-        length_mm=6000,
-        width_mm=1190,
-        thickness_mm=100,
-        quantity=30,
-        price_per_m2=D("2150"),
-        color="RAL 7024",
-    )
-    job = sales.submit_to_production(o, manager)
-    prod.accept(job, master, today - timedelta(days=24), today - timedelta(days=22))
-    prod.start(job, owner, "Демо")
-    prod.complete(job, master, D("212.2"), D("2"), "Скол при выгрузке")
-    o.refresh_from_db()
-    sales.ship(o, manager)
-    Order.objects.filter(pk=o.pk).update(shipped_at=timezone.now() - timedelta(days=20))
-    total = o.totals()["grand_total"]
-    fin.post(
-        org,
-        owner,
-        account=bank,
-        date=today - timedelta(days=30),
-        direction="in",
-        amount=total * D("0.5"),
-        category=cat["Оплата от покупателей"],
-        counterparty=cust.name,
-        order=o,
-        comment="Аванс 50%",
-    )
-    fin.post(
-        org,
-        owner,
-        account=bank,
-        date=today - timedelta(days=19),
-        direction="in",
-        amount=total * D("0.5"),
-        category=cat["Оплата от покупателей"],
-        counterparty=cust.name,
-        order=o,
-        comment="Окончательный расчёт",
-    )
+    customers = list(Customer.objects.filter(organization=org))
+    types = list(ProductType.objects.filter(organization=org).order_by("name"))
+    history = [(80, 0, 34, 1), (66, 1, 28, 0), (52, 2, 40, 1), (38, 0, 30, 1), (24, 1, 26, 0), (6, 2, 36, 1)]
+    for days_ago, ci, qty, ti in history:
+        pt = types[ti]
+        width = min(1190, pt.max_width_mm)
+        thickness = 100 if 100 in pt.thicknesses_mm else pt.thicknesses_mm[0]
+        for m in pt.boms.first().items.all():  # сырьё под заказ, чтобы списание прошло без минуса
+            stock.create_and_post(
+                org,
+                material=m.material,
+                kind="receipt",
+                quantity=D(qty) * D(7) * m.quantity * 2,
+                user=owner,
+                comment="Приход под исторический заказ",
+            )
+        o = Order.objects.create(
+            organization=org,
+            number=sales.next_order_number(org),
+            customer=customers[ci],
+            manager=manager,
+            status="agreed",
+            due_date=today - timedelta(days=days_ago - 2),
+            vat_mode="included",
+            vat_rate=20,
+        )
+        OrderItem.objects.create(
+            order=o,
+            product_type=pt,
+            length_mm=6000,
+            width_mm=width,
+            thickness_mm=thickness,
+            quantity=qty,
+            price_per_m2=pt.base_price,
+            color="RAL 7024",
+        )
+        job = sales.submit_to_production(o, manager)
+        start = today - timedelta(days=days_ago + 4)
+        prod.accept(job, master, start, start + timedelta(days=2))
+        prod.start(job, owner, "Демо")
+        area = o.totals()["area_m2"]
+        scrap = (area * D("0.01")).quantize(D("0.01"))
+        prod.complete(job, master, area - scrap, scrap, "Скол при выгрузке")
+        o.refresh_from_db()
+        sales.ship(o, manager)
+        shipped = timezone.now() - timedelta(days=days_ago)
+        Order.objects.filter(pk=o.pk).update(shipped_at=shipped)
+        type(job).objects.filter(pk=job.pk).update(
+            actual_end=shipped - timedelta(days=1), actual_start=shipped - timedelta(days=3)
+        )
+        total = o.totals()["grand_total"]
+        fin.post(
+            org,
+            owner,
+            account=bank,
+            date=today - timedelta(days=days_ago + 10),
+            direction="in",
+            amount=(total * D("0.5")).quantize(D("0.01")),
+            category=cat["Оплата от покупателей"],
+            counterparty=o.customer.name,
+            order=o,
+            comment="Аванс 50%",
+        )
+        fin.post(
+            org,
+            owner,
+            account=bank,
+            date=today - timedelta(days=max(days_ago - 1, 0)),
+            direction="in",
+            amount=total - (total * D("0.5")).quantize(D("0.01")),
+            category=cat["Оплата от покупателей"],
+            counterparty=o.customer.name,
+            order=o,
+            comment="Окончательный расчёт",
+        )
 
     for days_ago, name, amount, who in [
         (60, "Аренда", 180000, "ИП Арендодатель"),

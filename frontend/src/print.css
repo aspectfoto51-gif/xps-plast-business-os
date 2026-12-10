@@ -1,0 +1,5 @@
+/* Печать недельной сводки: без меню и кнопок */
+@media print {
+  .no-print, .mantine-AppShell-navbar, .mantine-AppShell-header { display: none !important; }
+  .mantine-AppShell-main { padding: 0 !important; }
+}
