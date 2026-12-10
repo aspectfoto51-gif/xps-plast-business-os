@@ -64,6 +64,8 @@ class User(AbstractUser):
     roles = models.ManyToManyField(Role, blank=True, related_name="users")
     telegram_chat_id = models.CharField(max_length=64, blank=True)
     deactivated_at = models.DateTimeField(null=True, blank=True)
+    totp_secret = models.CharField(max_length=64, blank=True)
+    mfa_enabled = models.BooleanField("Двухфакторный вход включён", default=False)
 
     class Meta:
         verbose_name = "Пользователь"
@@ -89,3 +91,32 @@ class User(AbstractUser):
     @property
     def is_owner(self) -> bool:
         return ALL in self.permission_codes()
+
+
+class Invitation(models.Model):
+    """Приглашение сотрудника по одноразовой ссылке. Хранится только хэш токена."""
+
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    organization = models.ForeignKey(Organization, on_delete=models.PROTECT, related_name="invitations")
+    email = models.EmailField(blank=True)
+    first_name = models.CharField(max_length=150)
+    last_name = models.CharField(max_length=150, blank=True)
+    position = models.CharField(max_length=100, blank=True)
+    department = models.ForeignKey(Department, null=True, blank=True, on_delete=models.SET_NULL, related_name="+")
+    roles = models.ManyToManyField(Role, blank=True, related_name="+")
+    token_hash = models.CharField(max_length=64, unique=True)
+    expires_at = models.DateTimeField()
+    accepted_at = models.DateTimeField(null=True, blank=True)
+    accepted_user = models.ForeignKey(User, null=True, blank=True, on_delete=models.PROTECT, related_name="+")
+    revoked_at = models.DateTimeField(null=True, blank=True)
+    created_by = models.ForeignKey(User, on_delete=models.PROTECT, related_name="+")
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["-created_at"]
+
+    @property
+    def is_active(self) -> bool:
+        from django.utils import timezone
+
+        return not self.accepted_at and not self.revoked_at and self.expires_at > timezone.now()

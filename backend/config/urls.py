@@ -13,6 +13,7 @@ from apps.tasks.views import DependencyViewSet, TaskViewSet
 
 router = DefaultRouter()
 router.register("users", identity.UserViewSet, basename="user")
+router.register("staff", identity.StaffViewSet, basename="staff")
 router.register("departments", identity.DepartmentViewSet, basename="department")
 router.register("goals", GoalViewSet, basename="goal")
 router.register("kpi-values", KpiValueViewSet, basename="kpi-value")
@@ -28,6 +29,11 @@ api = [
     path("auth/login/", identity.login_view),
     path("auth/logout/", identity.logout_view),
     path("auth/me/", identity.me),
+    path("auth/mfa/verify/", identity.mfa_verify),
+    path("auth/mfa/setup/", identity.mfa_setup),
+    path("auth/mfa/enable/", identity.mfa_enable),
+    path("auth/invitations/<str:token>/", identity.invitation),
+    path("auth/password-reset/<str:uidb64>/<str:token>/", identity.password_reset_confirm),
     path("dashboard/", home),
     path("schema/", SpectacularAPIView.as_view(), name="schema"),
     path("docs/", SpectacularSwaggerView.as_view(url_name="schema")),

@@ -6,26 +6,38 @@ import { CalendarPage } from './pages/CalendarPage'
 import { GanttPage } from './pages/GanttPage'
 import { ComingSoonPage } from './pages/ComingSoonPage'
 import { HomePage } from './pages/HomePage'
+import { InvitePage, ResetPasswordPage } from './pages/InvitePage'
 import { LoginPage } from './pages/LoginPage'
+import { MfaSetupPage } from './pages/MfaSetupPage'
+import { SettingsPage } from './pages/SettingsPage'
 import { NotificationsPage } from './pages/NotificationsPage'
 import { StrategyPage } from './pages/StrategyPage'
 import { TasksPage } from './pages/TasksPage'
 
-const SOON = ['sales', 'production', 'workshop', 'procurement', 'inventory', 'finance', 'analytics', 'settings']
+const SOON = ['sales', 'production', 'workshop', 'procurement', 'inventory', 'finance', 'analytics']
 
 export default function App() {
   const { me, loading, can } = useAuth()
   if (loading) return <Center h="100vh"><Loader /></Center>
+  const publicRoutes = (
+    <>
+      <Route path="/invite/:token" element={<InvitePage />} />
+      <Route path="/reset-password/:uid/:token" element={<ResetPasswordPage />} />
+    </>
+  )
   if (!me) {
     return (
       <Routes>
+        {publicRoutes}
         <Route path="/login" element={<LoginPage />} />
         <Route path="*" element={<Navigate to="/login" replace />} />
       </Routes>
     )
   }
+  if (me.mfa_setup_required) return <MfaSetupPage />
   return (
     <Routes>
+      {publicRoutes}
       <Route path="/login" element={<Navigate to="/" replace />} />
       <Route element={<AppLayout />}>
         <Route path="/" element={<HomePage />} />
@@ -34,6 +46,7 @@ export default function App() {
         <Route path="/calendar" element={<CalendarPage />} />
         <Route path="/gantt" element={<GanttPage />} />
         <Route path="/notifications" element={<NotificationsPage />} />
+        <Route path="/settings" element={<SettingsPage />} />
         {SOON.map((s) => <Route key={s} path={`/${s}`} element={<ComingSoonPage section={s} />} />)}
         <Route path="*" element={<Navigate to="/" replace />} />
       </Route>

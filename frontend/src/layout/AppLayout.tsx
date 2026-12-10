@@ -27,7 +27,7 @@ const ITEMS: Item[] = [
   { to: '/finance', label: 'Финансы', icon: IconCoin, perm: 'finance.view', soon: 'этап 3' },
   { to: '/analytics', label: 'Аналитика', icon: IconChartBar, soon: 'этап 3' },
   { to: '/notifications', label: 'Уведомления', icon: IconBell },
-  { to: '/settings', label: 'Настройки', icon: IconSettings, perm: 'admin.settings' },
+  { to: '/settings', label: 'Настройки', icon: IconSettings },
 ]
 
 export function AppLayout() {

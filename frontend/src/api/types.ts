@@ -11,6 +11,9 @@ export interface Me {
   roles: { code: string; name: string }[]
   permissions: string[]
   organization: { id: string; name: string; timezone: string } | null
+  mfa_enabled: boolean
+  mfa_setup_required: boolean
+  telegram_chat_id: string
 }
 
 export interface UserBrief {
