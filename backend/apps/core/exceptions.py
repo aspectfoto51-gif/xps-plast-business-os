@@ -23,6 +23,10 @@ class BusinessRuleError(exceptions.APIException):
         super().__init__(detail=message, code=code)
         self.code = code
         self.field_errors = field_errors or {}
+        if code == "forbidden":
+            self.status_code = status.HTTP_403_FORBIDDEN
+        elif code == "not_found":
+            self.status_code = status.HTTP_404_NOT_FOUND
 
 
 class VersionConflict(exceptions.APIException):

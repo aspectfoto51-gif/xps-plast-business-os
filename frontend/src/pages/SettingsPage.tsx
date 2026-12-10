@@ -10,6 +10,7 @@ import { IconDots, IconUserPlus } from '@tabler/icons-react'
 import { api, ApiError, type Paginated } from '../api/client'
 import { useAuth } from '../auth/AuthContext'
 import { NotifySettingsCard, OrgRulesCard } from '../features/SettingsExtra'
+import { DataImportPanel } from '../features/DataImport'
 import { useUsers } from '../components/useUsers'
 import { fmtDateTime } from '../lib/format'
 
@@ -146,6 +147,7 @@ export function SettingsPage() {
           {can('admin.users') && <Tabs.Tab value="staff">Сотрудники</Tabs.Tab>}
           <Tabs.Tab value="profile">Мой профиль</Tabs.Tab>
           {can('admin.settings') && <Tabs.Tab value="refs">Правила и справочники</Tabs.Tab>}
+          {can('admin.settings') && <Tabs.Tab value="import">Перенос данных</Tabs.Tab>}
         </Tabs.List>
         <Tabs.Panel value="staff" pt="md">
           <Card withBorder padding={0}>
@@ -203,6 +205,9 @@ export function SettingsPage() {
             <Text size="sm">Роли и их разрешения, отделы, производственный календарь, справочники материалов и изделий настраиваются в административной панели.</Text>
             <Anchor href="/admin/" mt="sm" display="block">Открыть административную панель</Anchor>
           </Card>
+        </Tabs.Panel>
+        <Tabs.Panel value="import" pt="md">
+          {can('admin.settings') && <DataImportPanel />}
         </Tabs.Panel>
       </Tabs>
       <InviteModal opened={inviteOpen} onClose={() => setInviteOpen(false)} onLink={(l) => setLink({ link: l, title: 'Приглашение создано' })} />

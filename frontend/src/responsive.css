@@ -1,0 +1,12 @@
+/* Телефон: широкие таблицы прокручиваются по горизонтали, а не вылезают за экран. */
+@media (max-width: 48em) {
+  table.mantine-Table-table {
+    display: block;
+    overflow-x: auto;
+    -webkit-overflow-scrolling: touch;
+  }
+  table.mantine-Table-table th,
+  table.mantine-Table-table td {
+    white-space: nowrap;
+  }
+}

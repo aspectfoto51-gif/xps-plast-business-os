@@ -1,12 +1,13 @@
 from django.contrib import admin
-from django.http import JsonResponse
 from django.urls import include, path
 from drf_spectacular.views import SpectacularAPIView, SpectacularSwaggerView
 from rest_framework.routers import DefaultRouter
 
 from apps.audit.views import AuditEventViewSet
 from apps.catalog import views as catalog
+from apps.core import health
 from apps.dashboard.views import home
+from apps.dataimport import views as dataimport
 from apps.finance import views as finance
 from apps.identity import views as identity
 from apps.inventory import views as inventory
@@ -63,6 +64,10 @@ api = [
     path("auth/password-reset/<str:uidb64>/<str:token>/", identity.password_reset_confirm),
     path("auth/notify-settings/", notif.notify_settings),
     path("org-settings/", identity.org_settings),
+    path("data-import/", dataimport.kinds),
+    path("data-import/<str:kind>/template/", dataimport.template),
+    path("data-import/<str:kind>/preview/", dataimport.preview),
+    path("data-import/<str:kind>/confirm/", dataimport.confirm),
     path("auth/telegram/", notif.telegram_link),
     path("auth/telegram/test/", notif.telegram_test),
     path("telegram/webhook/<str:secret>/", notif.telegram_webhook),
@@ -88,5 +93,6 @@ api = [
 urlpatterns = [
     path("admin/", admin.site.urls),
     path("api/v1/", include(api)),
-    path("healthz", lambda r: JsonResponse({"status": "ok"})),
+    path("healthz", health.healthz),
+    path("readyz", health.readiness),
 ]

@@ -757,7 +757,14 @@ def _parse_rows(filename: str, content: bytes) -> list[list[str]]:
         ws = load_workbook(io.BytesIO(content), read_only=True, data_only=True).active
         return [["" if c is None else c for c in row] for row in ws.iter_rows(values_only=True)]
     text = content.decode("utf-8-sig", errors="replace")
-    dialect = csv.Sniffer().sniff(text[:2000], delimiters=";,\t") if text.strip() else csv.excel
+    try:
+        dialect = csv.Sniffer().sniff(text[:2000], delimiters=";,\t")
+    except csv.Error:  # одна колонка или пустой файл
+        first = text.splitlines()[0] if text.strip() else ""
+
+        class dialect(csv.excel):
+            delimiter = ";" if ";" in first else ","
+
     return list(csv.reader(io.StringIO(text), dialect))
 
 

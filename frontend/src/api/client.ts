@@ -56,3 +56,16 @@ export async function api<T = unknown>(path: string, options: { method?: string;
 }
 
 export type Paginated<T> = { count: number; next: string | null; previous: string | null; results: T[] }
+
+/** Отправка файла (multipart) с CSRF и единым форматом ошибок. */
+export async function upload<T = unknown>(path: string, form: FormData): Promise<T> {
+  const res = await fetch('/api/v1' + path, {
+    method: 'POST',
+    body: form,
+    credentials: 'include',
+    headers: { 'X-CSRFToken': await ensureCsrf(), Accept: 'application/json' },
+  })
+  const data = await res.json().catch(() => ({}))
+  if (!res.ok) throw new ApiError(res.status, data)
+  return data as T
+}

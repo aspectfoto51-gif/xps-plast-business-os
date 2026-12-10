@@ -46,14 +46,15 @@ export function AppLayout() {
   return (
     <AppShell header={{ height: 60 }} navbar={{ width: 240, breakpoint: 'sm', collapsed: { mobile: !opened } }} padding="md">
       <AppShell.Header>
-        <Group h="100%" px="md" justify="space-between">
-          <Group gap="sm">
+        <Group h="100%" px="md" justify="space-between" wrap="nowrap">
+          <Group gap="sm" wrap="nowrap">
             <Burger opened={opened} onClick={toggle} hiddenFrom="sm" size="sm" aria-label="Меню" />
             <Text fw={800} size="lg">XPS-PLAST</Text>
             <Text c="dimmed" size="sm" visibleFrom="md">{me?.organization?.name}</Text>
           </Group>
-          <Group gap="sm">
-            <Button leftSection={<IconPlus size={18} />} onClick={() => setCreateOpen(true)}>Создать</Button>
+          <Group gap="sm" wrap="nowrap">
+            <Button leftSection={<IconPlus size={18} />} onClick={() => setCreateOpen(true)} visibleFrom="xs">Создать</Button>
+            <ActionIcon size="lg" onClick={() => setCreateOpen(true)} hiddenFrom="xs" aria-label="Создать"><IconPlus size={20} /></ActionIcon>
             <Tooltip label="Уведомления">
               <Indicator label={unread.data?.count} size={18} disabled={!unread.data?.count} color="red">
                 <ActionIcon component={Link} to="/notifications" variant="default" size="lg" aria-label="Уведомления">
