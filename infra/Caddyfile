@@ -1,0 +1,11 @@
+# HTTPS с автоматическим сертификатом Let's Encrypt. Порт 80 нужен только для выпуска и редиректа.
+{$DOMAIN} {
+	encode zstd gzip
+	header {
+		Strict-Transport-Security "max-age=31536000"
+		X-Content-Type-Options "nosniff"
+		Referrer-Policy "same-origin"
+		-Server
+	}
+	reverse_proxy frontend:80
+}

@@ -11,3 +11,4 @@ gunicorn==23.0.0
 pyotp==2.12.4
 qrcode==8.2
 openpyxl==3.1.5
+whitenoise==6.12.0

@@ -51,3 +51,36 @@ jobs:
       - run: npm ci
       - run: npm run lint
       - run: npm run build
+
+  images:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: docker build -q -t xps-backend backend
+      - run: docker build -q -t xps-frontend frontend
+      - run: docker build -q -t xps-backup infra/backup
+      - name: Образ backend запускается и отвечает
+        run: |
+          docker run -d --name pg -e POSTGRES_DB=xps -e POSTGRES_USER=xps -e POSTGRES_PASSWORD=xps postgres:16-alpine
+          sleep 8
+          docker run --rm --link pg -e DJANGO_SECRET_KEY=ci -e POSTGRES_HOST=pg -e DJANGO_ALLOWED_HOSTS=localhost \
+            xps-backend sh -c "python manage.py migrate -v0 && python manage.py check --deploy --fail-level ERROR"
+      - name: Копия базы и восстановление
+        run: |
+          docker run --rm --link pg -e POSTGRES_HOST=pg -e POSTGRES_DB=xps -e POSTGRES_USER=xps -e POSTGRES_PASSWORD=xps \
+            -e BACKUP_PASSPHRASE=ci-passphrase -v /tmp/b:/backups xps-backup once
+          ls /tmp/b/*.enc
+
+  audit:
+    runs-on: ubuntu-latest
+    continue-on-error: true
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Уязвимости Python-зависимостей
+        run: pip install -q pip-audit && pip-audit -r backend/requirements.txt
+      - name: Уязвимости npm-зависимостей
+        working-directory: frontend
+        run: npm audit --omit=dev --audit-level=high

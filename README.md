@@ -20,6 +20,19 @@
 | Отчёты: ДДС, управленческий P&L, план/факт, прогноз кассы 7–90 дней, сценарии «что если», план достижения цели | готово |
 | Сигналы о рисках с формулой «как посчитано», уведомления и сводки в Telegram | готово |
 | Недельная сводка и аналитика с выгрузкой CSV | готово |
+| Перенос данных из Excel/1С: поставщики, материалы с остатками, клиенты, счета, долги | готово |
+| Развёртывание в Yandex Cloud (Terraform), выкладка из GitHub с подтверждением, HTTPS | готово |
+| Резервные копии: Managed PostgreSQL 30 дней + ежедневные зашифрованные копии в Object Storage, проверка восстановления | готово |
+
+## Документация
+
+- [Руководство пользователя](docs/user-guide.md) — по ролям: продажи, цех, склад, финансы, собственник
+- [Развёртывание в Yandex Cloud](docs/deploy-yandex-cloud.md)
+- [Резервные копии и восстановление](docs/backup-restore.md) — RPO ≤ 24 ч, RTO ≤ 8 ч
+- [Перенос данных](docs/data-import.md)
+- [Реестр ролей и прав](docs/roles.md)
+- [Приёмка AC-01…AC-08](docs/acceptance.md)
+- [OpenAPI](docs/openapi.yaml) (на стенде — http://localhost:8000/api/v1/docs/)
 
 ## Стек
 
@@ -62,7 +75,7 @@ docker compose --profile local-db up -d --build
 docker compose exec backend python manage.py seed_demo
 ```
 
-Приложение откроется на http://localhost:8080.
+Приложение откроется на http://localhost:8080. Production в Yandex Cloud — [docs/deploy-yandex-cloud.md](docs/deploy-yandex-cloud.md).
 
 ## Тесты
 

@@ -1,6 +1,7 @@
 """Проверка состояния для мониторинга (Yandex Monitoring / внешний пинг): база, очередь, outbox."""
 
-from datetime import timedelta
+import os
+from datetime import datetime, timedelta
 
 from django.conf import settings
 from django.db import connection
@@ -8,6 +9,7 @@ from django.http import JsonResponse
 from django.utils import timezone
 
 OUTBOX_LAG_WARN = timedelta(minutes=10)
+BACKUP_MAX_AGE = timedelta(hours=26)  # RPO ≤ 24 ч + запас на длительность копии
 
 
 def healthz(request):
@@ -47,5 +49,17 @@ def readiness(request):
     out["outbox_failed"] = OutboxEvent.objects.filter(processed_at__isnull=True, attempts__gte=10).count()
     if lag > OUTBOX_LAG_WARN or out["outbox_failed"]:
         ok = False
+    status_file = os.environ.get("BACKUP_STATUS_FILE", "")
+    if status_file:  # отметку пишет контейнер backup после удачной копии
+        try:
+            with open(status_file) as f:
+                last = datetime.fromisoformat(f.read().strip().replace("Z", "+00:00"))
+            age = timezone.now() - last
+            out["backup_age_hours"] = round(age.total_seconds() / 3600, 1)
+            if age > BACKUP_MAX_AGE:
+                ok = False
+        except (OSError, ValueError):
+            out["backup_age_hours"] = None
+            ok = False
     out["status"] = "ok" if ok else "degraded"
     return JsonResponse(out, status=200 if ok else 503)

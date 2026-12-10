@@ -35,6 +35,15 @@ services:
     <<: *backend
     command: celery -A config beat -l info
 
+  # Эконом-вариант (база на этой же VM): ежедневная зашифрованная копия в том backups.
+  # Обязательно копируйте том за пределы VM или задайте BACKUP_BUCKET.
+  backup:
+    build: ./infra/backup
+    profiles: ["local-db"]
+    env_file: .env
+    volumes: [backups:/backups]
+    restart: unless-stopped
+
   frontend:
     build: ./frontend
     depends_on: [backend]
@@ -43,3 +52,4 @@ services:
 
 volumes:
   pgdata:
+  backups:

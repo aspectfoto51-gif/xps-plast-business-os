@@ -109,7 +109,7 @@ class OrderViewSet(SalesPermMixin, OrgScopedViewSet):
     ordering = ["-created_at"]
 
     def get_permissions(self):
-        if self.request.method == "GET" and (self.request.user.has_code("production.view")):
+        if self.request.method == "GET" and getattr(self.request.user, "has_code", lambda c: False)("production.view"):
             return [require("production.view")()]
         return super().get_permissions()
 

@@ -1,0 +1,40 @@
+#cloud-config
+# Подготовка VM: Docker, yc CLI с авторизацией от сервисного аккаунта VM, каталог /opt/xps.
+users:
+  - name: deploy
+    groups: [docker]
+    shell: /bin/bash
+    sudo: "ALL=(ALL) NOPASSWD:ALL"
+    ssh_authorized_keys:
+      - ${ssh_public_key}
+
+package_update: true
+package_upgrade: true
+packages:
+  - docker.io
+  - docker-compose-v2
+  - unattended-upgrades
+  - python3
+  - curl
+
+write_files:
+  - path: /opt/xps/config.env
+    permissions: "0644"
+    content: |
+      ENV_NAME=${env}
+      DOMAIN=${domain}
+      LOCKBOX_SECRET_ID=${lockbox_id}
+      REGISTRY=${registry}
+      POSTGRES_HOST=${db_host}
+      BACKUP_BUCKET=${backup_bucket}
+  - path: /etc/docker/daemon.json
+    content: |
+      {"log-driver": "json-file", "log-opts": {"max-size": "20m", "max-file": "5"}}
+
+runcmd:
+  - systemctl enable --now docker
+  - mkdir -p /opt/xps/certs && chown -R deploy:deploy /opt/xps
+  - curl -fsSL https://storage.yandexcloud.net/cloud-certs/CA.pem -o /opt/xps/certs/yandex-ca.pem
+  - su - deploy -c "curl -fsSL https://storage.yandexcloud.net/yandexcloud-yc/install.sh | bash -s -- -i /home/deploy/yandex-cloud -n"
+  - ln -sf /home/deploy/yandex-cloud/bin/yc /usr/local/bin/yc
+  - su - deploy -c "yc config profile create vm && yc config set instance-service-account true && yc container registry configure-docker"

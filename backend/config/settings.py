@@ -55,6 +55,7 @@ INSTALLED_APPS = [
 
 MIDDLEWARE = [
     "django.middleware.security.SecurityMiddleware",
+    "whitenoise.middleware.WhiteNoiseMiddleware",
     "corsheaders.middleware.CorsMiddleware",
     "django.contrib.sessions.middleware.SessionMiddleware",
     "django.middleware.common.CommonMiddleware",
@@ -93,7 +94,11 @@ DATABASES = {
         "HOST": env("POSTGRES_HOST", "localhost"),
         "PORT": env("POSTGRES_PORT", "5432"),
         "CONN_MAX_AGE": 60,
-        "OPTIONS": {"sslmode": env("POSTGRES_SSLMODE", "prefer")},
+        "OPTIONS": {
+            "sslmode": env("POSTGRES_SSLMODE", "prefer"),
+            # Managed PostgreSQL: verify-full + сертификат Yandex Cloud (скачивает infra/deploy.sh)
+            **({"sslrootcert": env("POSTGRES_SSLROOTCERT")} if env("POSTGRES_SSLROOTCERT", "") else {}),
+        },
     }
 }
 
@@ -114,6 +119,10 @@ USE_TZ = True
 
 STATIC_URL = "/static/"
 STATIC_ROOT = BASE_DIR / "staticfiles"
+STORAGES = {
+    "default": {"BACKEND": "django.core.files.storage.FileSystemStorage"},
+    "staticfiles": {"BACKEND": "whitenoise.storage.CompressedManifestStaticFilesStorage"},
+}
 DEFAULT_AUTO_FIELD = "django.db.models.BigAutoField"
 
 # Сессии и cookie

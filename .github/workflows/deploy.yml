@@ -1,0 +1,55 @@
+# Выкладка в Yandex Cloud вручную: Actions → Deploy → Run workflow → staging или production.
+# Для production включите в GitHub: Settings → Environments → production → Required reviewers
+# (ручное подтверждение деплоя, ТЗ раздел 14).
+#
+# В каждом окружении (staging, production) нужны:
+#   переменные: YC_REGISTRY (cr.yandex/<id> из terraform output), DEPLOY_HOST (IP VM), DEPLOY_DOMAIN (домен)
+#   секреты:    YC_SA_JSON_KEY (terraform output -raw ci_sa_json_key), DEPLOY_SSH_KEY (приватный ключ пользователя deploy)
+name: Deploy
+
+on:
+  workflow_dispatch:
+    inputs:
+      environment:
+        description: Окружение
+        type: choice
+        options: [staging, production]
+        default: staging
+
+concurrency:
+  group: deploy-${{ inputs.environment }}
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    environment: ${{ inputs.environment }}
+    env:
+      REGISTRY: ${{ vars.YC_REGISTRY }}
+      TAG: ${{ github.sha }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Вход в Yandex Container Registry
+        run: echo '${{ secrets.YC_SA_JSON_KEY }}' | docker login --username json_key --password-stdin cr.yandex
+
+      - name: Сборка и загрузка образов
+        run: |
+          docker build -t "$REGISTRY/xps-backend:$TAG" backend
+          docker build -t "$REGISTRY/xps-frontend:$TAG" frontend
+          docker build -t "$REGISTRY/xps-backup:$TAG" infra/backup
+          for i in backend frontend backup; do docker push --quiet "$REGISTRY/xps-$i:$TAG"; done
+
+      - name: Выкладка на VM
+        env:
+          HOST: ${{ vars.DEPLOY_HOST }}
+        run: |
+          install -m 600 /dev/null ~/.ssh_key && echo "${{ secrets.DEPLOY_SSH_KEY }}" > ~/.ssh_key
+          mkdir -p ~/.ssh && ssh-keyscan -H "$HOST" >> ~/.ssh/known_hosts
+          scp -i ~/.ssh_key docker-compose.prod.yml infra/Caddyfile infra/deploy.sh "deploy@$HOST:/opt/xps/"
+          ssh -i ~/.ssh_key "deploy@$HOST" "/opt/xps/deploy.sh $TAG"
+
+      - name: Проверка снаружи
+        run: |
+          sleep 10
+          curl -fsS --retry 6 --retry-delay 10 "https://${{ vars.DEPLOY_DOMAIN }}/healthz"

@@ -1,0 +1,79 @@
+# Production / staging на VM в Yandex Cloud. База — Managed PostgreSQL, секреты — Lockbox.
+# Файл .env рядом собирает infra/deploy.sh (TAG, REGISTRY, DOMAIN и секреты); вручную не редактируется.
+name: xps
+
+x-logging: &logging
+  driver: json-file
+  options: { max-size: "20m", max-file: "5" }
+
+x-backend: &backend
+  image: ${REGISTRY}/xps-backend:${TAG}
+  env_file: .env
+  environment:
+    BACKUP_STATUS_FILE: /status/last_backup
+  volumes:
+    - ./certs:/certs:ro
+    - status:/status:ro
+  depends_on: [redis]
+  restart: unless-stopped
+  logging: *logging
+
+services:
+  redis:
+    image: redis:7-alpine
+    command: redis-server --appendonly yes
+    volumes: [redis:/data]
+    restart: unless-stopped
+    logging: *logging
+
+  backend:
+    <<: *backend
+    command: sh -c "python manage.py migrate --noinput && gunicorn config.wsgi:application --bind 0.0.0.0:8000 --workers ${GUNICORN_WORKERS:-3} --timeout 60 --access-logfile -"
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8000/healthz', timeout=5)"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 60s
+
+  worker:
+    <<: *backend
+    command: celery -A config worker -l info --concurrency 2
+
+  beat:
+    <<: *backend
+    command: celery -A config beat -l info -s /tmp/celerybeat-schedule
+
+  frontend:
+    image: ${REGISTRY}/xps-frontend:${TAG}
+    depends_on: [backend]
+    restart: unless-stopped
+    logging: *logging
+
+  caddy:
+    image: caddy:2-alpine
+    ports: ["80:80", "443:443", "443:443/udp"]
+    environment:
+      DOMAIN: ${DOMAIN}
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+      - caddy_config:/config
+    depends_on: [frontend]
+    restart: unless-stopped
+    logging: *logging
+
+  backup:
+    image: ${REGISTRY}/xps-backup:${TAG}
+    env_file: .env
+    volumes:
+      - ./certs:/certs:ro
+      - status:/status
+    restart: unless-stopped
+    logging: *logging
+
+volumes:
+  redis:
+  caddy_data:
+  caddy_config:
+  status:
