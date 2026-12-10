@@ -1,0 +1,81 @@
+# XPS-PLAST Business OS
+
+Система управления заводом сэндвич-панелей: стратегия, задачи, продажи, производство, закупки, склад и управленческие финансы. Основано на ТЗ v1.0 от 10.12.2026.
+
+## Что готово
+
+| Модуль | Статус |
+| --- | --- |
+| Вход, роли и права (RBAC), аудит изменений | готово |
+| Стратегия: цели, этапы, KPI, версии плана | готово |
+| Задачи: быстрое создание, канбан, список, зависимости, проверка переноса | готово |
+| Главная руководителя и сотрудника, центр уведомлений | готово |
+| Календарь, Гант, MFA для собственников, приглашения сотрудников | этап 1, в работе |
+| Продажи, производство, режим цеха, закупки, склад | этап 2 |
+| Финансы, прогнозы, сценарии, Telegram | этап 3 |
+
+## Стек
+
+- **Backend:** Python 3.12, Django 5.2, Django REST Framework, PostgreSQL 16, Celery + Redis.
+- **Frontend:** React 19, TypeScript, Vite, Mantine, TanStack Query, dnd-kit.
+- **Развёртывание:** Docker Compose на VM в Yandex Cloud, Managed PostgreSQL, Object Storage, Lockbox.
+
+## Локальный запуск для разработки
+
+Нужны Python 3.12+, Node 22, PostgreSQL 16 и Redis.
+
+```bash
+# база
+createuser -s xps && createdb -O xps xps   # пароль по умолчанию: xps
+
+# backend
+cd backend
+python -m venv .venv && . .venv/bin/activate
+pip install -r requirements-dev.txt
+export DJANGO_DEBUG=1
+python manage.py migrate
+python manage.py seed_demo        # демо-данные
+python manage.py runserver 8000
+
+# frontend (в другом терминале)
+cd frontend
+npm install
+npm run dev                       # http://localhost:5173
+```
+
+Демо-логины: `evgeny`, `partner` (собственники), `sales` (продажи), `master` (мастер цеха). Пароль: `demo-pass-2026`.
+
+Документация API: http://localhost:8000/api/v1/docs/. Справочники и роли: http://localhost:8000/admin/ (логин `evgeny`).
+
+## Запуск в Docker
+
+```bash
+cp .env.example .env              # заполните секреты
+docker compose --profile local-db up -d --build
+docker compose exec backend python manage.py seed_demo
+```
+
+Приложение откроется на http://localhost:8080.
+
+## Тесты
+
+```bash
+cd backend && pytest              # формулы, права, сценарии приёмки AC-01 и AC-02
+cd frontend && npm run lint && npm run build
+```
+
+## Структура
+
+```
+backend/
+  config/            настройки Django, Celery, маршруты API
+  apps/core/         базовые модели, outbox, формат ошибок
+  apps/identity/     пользователи, роли, разрешения
+  apps/audit/        журнал аудита
+  apps/strategy/     цели, KPI, версии плана, формулы прогресса
+  apps/tasks/        задачи, зависимости, рабочий календарь
+  apps/notifications/ центр уведомлений
+  apps/dashboard/    данные главной
+frontend/src/        интерфейс
+infra/               конфигурация Yandex Cloud (в работе)
+```

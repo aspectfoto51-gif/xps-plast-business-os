@@ -1,0 +1,45 @@
+# Локальный запуск и MVP на одной VM. В production база — Managed PostgreSQL (POSTGRES_HOST из .env),
+# сервис db тогда не запускается: docker compose --profile local-db up отключите и укажите хост БД.
+x-backend: &backend
+  build: ./backend
+  env_file: .env
+  depends_on:
+    redis:
+      condition: service_started
+  restart: unless-stopped
+
+services:
+  db:
+    image: postgres:16-alpine
+    profiles: ["local-db"]
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:-xps}
+      POSTGRES_USER: ${POSTGRES_USER:-xps}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-xps}
+    volumes: [pgdata:/var/lib/postgresql/data]
+    restart: unless-stopped
+
+  redis:
+    image: redis:7-alpine
+    restart: unless-stopped
+
+  backend:
+    <<: *backend
+    command: sh -c "python manage.py migrate --noinput && gunicorn config.wsgi:application --bind 0.0.0.0:8000 --workers 3"
+
+  worker:
+    <<: *backend
+    command: celery -A config worker -l info
+
+  beat:
+    <<: *backend
+    command: celery -A config beat -l info
+
+  frontend:
+    build: ./frontend
+    depends_on: [backend]
+    ports: ["${HTTP_PORT:-8080}:80"]
+    restart: unless-stopped
+
+volumes:
+  pgdata:
