@@ -12,6 +12,8 @@ class Organization(models.Model):
     timezone = models.CharField("Часовой пояс", max_length=64, default="Europe/Moscow")
     currency = models.CharField("Валюта", max_length=3, default="RUB")
     workday_end_hour = models.PositiveSmallIntegerField("Конец рабочего дня, час", default=18)
+    # Настраиваемые правила: блокировка старта без сырья, обязательный аванс, пороги сигналов
+    settings = models.JSONField("Правила", default=dict, blank=True)
     created_at = models.DateTimeField(auto_now_add=True)
 
     class Meta:
@@ -20,6 +22,18 @@ class Organization(models.Model):
 
     def __str__(self) -> str:
         return self.name
+
+    DEFAULT_RULES = {
+        "block_start_on_shortage": True,
+        "require_prepayment_to_submit": False,
+        "prepayment_min_pct": 0,
+        "cash_buffer": 100000,
+        "load_warning_pct": 100,
+        "kpi_lag_warning_pct": 10,
+    }
+
+    def rule(self, key):
+        return (self.settings or {}).get(key, self.DEFAULT_RULES.get(key))
 
 
 class Department(models.Model):

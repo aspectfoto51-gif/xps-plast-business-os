@@ -55,6 +55,10 @@ class Command(BaseCommand):
         depts["Производство"].head = master
         depts["Производство"].save()
 
+        from ._seed_stage2 import seed as seed_stage2
+
+        if seed_stage2(org, evgeny, manager, master):
+            self.stdout.write("Добавлены демо-данные продаж, производства, склада и закупок.")
         if Goal.objects.filter(organization=org).exists():
             self.stdout.write("Демо-данные уже есть, обновлены пользователи и роли.")
             return

@@ -9,6 +9,8 @@ PERMISSIONS: dict[str, str] = {
     "sales.edit": "Изменять клиентов, сделки и заказы",
     "production.view": "Видеть производственные задания",
     "production.edit": "Начинать и завершать производственные задания",
+    "production.override": "Старт задания без сырья (с причиной)",
+    "sales.approve_exceptions": "Подтверждать нестандартные габариты",
     "procurement.view": "Видеть закупки и поставщиков",
     "procurement.edit": "Изменять закупки",
     "procurement.prices": "Видеть закупочные цены",
