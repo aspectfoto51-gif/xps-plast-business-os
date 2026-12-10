@@ -47,6 +47,9 @@ INSTALLED_APPS = [
     "apps.production",
     "apps.inventory",
     "apps.procurement",
+    "apps.finance",
+    "apps.signals",
+    "apps.reports",
 ]
 
 MIDDLEWARE = [
@@ -149,12 +152,19 @@ CELERY_TIMEZONE = "UTC"
 CELERY_BEAT_SCHEDULE = {
     "process-outbox": {"task": "apps.core.tasks.process_outbox", "schedule": 30.0},
     "check-overdue-tasks": {"task": "apps.tasks.jobs.check_overdue_tasks", "schedule": crontab(minute="*/15")},
+    "signal-rules": {"task": "apps.signals.tasks.run_all_rules", "schedule": crontab(minute="*/30")},
+    "telegram-digests": {"task": "apps.notifications.delivery.send_digests", "schedule": crontab(minute=0)},
 }
 
 # Двухфакторный вход обязателен для собственников (раздел 15 ТЗ)
 MFA_REQUIRED_FOR_OWNERS = env_bool("MFA_REQUIRED_FOR_OWNERS", True)
 INVITATION_TTL_HOURS = 72
 APP_BASE_URL = env("APP_BASE_URL", "http://localhost:5173")
+
+# Telegram-бот (необязательный канал). Без токена уведомления остаются только в приложении.
+TELEGRAM_BOT_TOKEN = env("TELEGRAM_BOT_TOKEN", "")
+TELEGRAM_BOT_USERNAME = env("TELEGRAM_BOT_USERNAME", "")
+TELEGRAM_WEBHOOK_SECRET = env("TELEGRAM_WEBHOOK_SECRET", "")
 
 EMAIL_BACKEND = env("EMAIL_BACKEND", "django.core.mail.backends.console.EmailBackend")
 EMAIL_HOST = env("EMAIL_HOST", "postbox.cloud.yandex.net")

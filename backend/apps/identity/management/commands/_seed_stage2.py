@@ -68,7 +68,7 @@ def seed(org, owner, manager, master):
     res.save()
     CapacityNorm.objects.create(organization=org, resource=res, product_type=wall, m2_per_hour=40, setup_hours=D("0.5"))
     CapacityNorm.objects.create(organization=org, resource=res, product_type=roof, m2_per_hour=30, setup_hours=D("0.5"))
-    for sku, qty in [("FRP-12", 1800), ("XPS-100", 650), ("GL-PU", 140), ("FL-01", 900)]:
+    for sku, qty in [("FRP-12", 3200), ("XPS-100", 1300), ("GL-PU", 420), ("FL-01", 2800)]:
         stock.create_and_post(
             org, material=mats[sku], kind="receipt", quantity=D(qty), user=owner, comment="Начальный остаток"
         )

@@ -5,7 +5,7 @@ def notify(user, *, kind: str, title: str, dedup_key: str, body: str = "", level
     """Создаёт уведомление; повтор с тем же ключом дубликат не создаёт."""
     if user is None or not user.is_active:
         return None
-    obj, _ = Notification.objects.get_or_create(
+    obj, created = Notification.objects.get_or_create(
         user=user,
         dedup_key=dedup_key,
         defaults={
@@ -18,4 +18,8 @@ def notify(user, *, kind: str, title: str, dedup_key: str, body: str = "", level
             "entity_id": entity.pk if entity is not None else None,
         },
     )
+    if created:
+        from .delivery import enqueue
+
+        enqueue(obj)
     return obj

@@ -77,6 +77,7 @@ class User(AbstractUser):
     phone = models.CharField("Телефон", max_length=30, blank=True)
     roles = models.ManyToManyField(Role, blank=True, related_name="users")
     telegram_chat_id = models.CharField(max_length=64, blank=True)
+    notify_settings = models.JSONField("Настройки уведомлений", default=dict, blank=True)
     deactivated_at = models.DateTimeField(null=True, blank=True)
     totp_secret = models.CharField(max_length=64, blank=True)
     mfa_enabled = models.BooleanField("Двухфакторный вход включён", default=False)

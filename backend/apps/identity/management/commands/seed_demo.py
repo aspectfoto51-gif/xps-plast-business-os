@@ -50,6 +50,7 @@ class Command(BaseCommand):
 
         evgeny = user("evgeny", "Евгений", "", "Собственник: маркетинг и финансы", "Руководство", ["owner"], staff=True)
         partner = user("partner", "Партнёр", "", "Собственник: производство и закупки", "Руководство", ["owner"])
+        user("finance", "Ольга", "Счетова", "Финансист", "Руководство", ["finance"])
         manager = user("sales", "Анна", "Продажина", "Менеджер по продажам", "Продажи", ["sales"])
         master = user("master", "Иван", "Цехов", "Мастер цеха", "Производство", ["production"])
         depts["Производство"].head = master
@@ -59,6 +60,10 @@ class Command(BaseCommand):
 
         if seed_stage2(org, evgeny, manager, master):
             self.stdout.write("Добавлены демо-данные продаж, производства, склада и закупок.")
+        from ._seed_stage3 import seed as seed_stage3
+
+        if seed_stage3(org, evgeny, manager, master):
+            self.stdout.write("Добавлены демо-данные финансов.")
         if Goal.objects.filter(organization=org).exists():
             self.stdout.write("Демо-данные уже есть, обновлены пользователи и роли.")
             return
