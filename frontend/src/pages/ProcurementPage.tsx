@@ -12,6 +12,7 @@ import { useAuth } from '../auth/AuthContext'
 import { type Balance, KeyValue, money, PO_STATUS, type PurchaseItem, type PurchaseOrder, qty, showError, StatusPill, type Supplier, useCommand } from '../features/common'
 import { fmtDate, toIsoDate } from '../lib/format'
 import { useMaterials } from './InventoryPage'
+import { EmptyDictHint, QuickAdd } from '../features/Dictionaries'
 
 const useSuppliers = () => useQuery({ queryKey: ['suppliers'], queryFn: () => api<Paginated<Supplier>>('/suppliers/', { params: { page_size: 500 } }) })
 
@@ -99,7 +100,14 @@ function PoEditor({ po, onDone }: { po?: PurchaseOrder; onDone: () => void }) {
   return (
     <Stack>
       <SimpleGrid cols={3}>
-        <Select label="Поставщик" required data={(suppliers.data?.results ?? []).map((s) => ({ value: s.id, label: s.name }))} value={v.supplier} onChange={(supplier) => setV({ ...v, supplier })} />
+        <Stack gap={2}>
+          <Group gap="xs" align="end" wrap="nowrap">
+            <Select label="Поставщик" required searchable nothingFoundMessage="Нет поставщиков" style={{ flex: 1 }}
+              data={(suppliers.data?.results ?? []).map((s) => ({ value: s.id, label: s.name }))} value={v.supplier} onChange={(supplier) => setV({ ...v, supplier })} />
+            <QuickAdd dictKey="suppliers" onCreated={(r) => setV((s) => ({ ...s, supplier: r.id }))} />
+          </Group>
+          <EmptyDictHint dictKey="suppliers" show={!!suppliers.data && suppliers.data.results.length === 0} />
+        </Stack>
         <DatePickerInput label="Ожидаемый приход" valueFormat="DD.MM.YYYY" value={v.expected_date} clearable onChange={(d) => setV({ ...v, expected_date: toIsoDate(d) })} />
         <DatePickerInput label="Плановая оплата" valueFormat="DD.MM.YYYY" value={v.payment_date} clearable onChange={(d) => setV({ ...v, payment_date: toIsoDate(d) })} />
       </SimpleGrid>
@@ -108,7 +116,7 @@ function PoEditor({ po, onDone }: { po?: PurchaseOrder; onDone: () => void }) {
         <Table.Tbody>
           {items.map((it, i) => (
             <Table.Tr key={i}>
-              <Table.Td><Select searchable value={it.material || null} onChange={(m) => set(i, { material: m ?? '' })}
+              <Table.Td><Select searchable nothingFoundMessage="Нет материалов" placeholder="Выберите" value={it.material || null} onChange={(m) => set(i, { material: m ?? '' })}
                 data={(materials.data?.results ?? []).map((m) => ({ value: m.id, label: `${m.name} (${m.unit_label})` }))} /></Table.Td>
               <Table.Td><NumberInput value={it.quantity ?? ''} min={0} onChange={(x) => set(i, { quantity: String(x) })} /></Table.Td>
               <Table.Td><NumberInput value={it.price ?? ''} min={0} onChange={(x) => set(i, { price: String(x) })} /></Table.Td>
@@ -117,9 +125,16 @@ function PoEditor({ po, onDone }: { po?: PurchaseOrder; onDone: () => void }) {
           ))}
         </Table.Tbody>
       </Table>
-      <Button variant="light" w="fit-content" leftSection={<IconPlus size={16} />} onClick={() => setItems([...items, { material: '', quantity: '', price: '' }])}>Позиция</Button>
+      <EmptyDictHint dictKey="materials" show={!!materials.data && materials.data.results.length === 0} />
+      <Group gap="sm">
+        <Button variant="light" w="fit-content" leftSection={<IconPlus size={16} />} onClick={() => setItems([...items, { material: '', quantity: '', price: '' }])}>Позиция</Button>
+        <QuickAdd dictKey="materials" label="Новый материал" onCreated={(r) => {
+          const row = { material: r.id, quantity: '', price: (r.price as string | null) ?? '' }
+          setItems((cur) => { const k = cur.findIndex((x) => !x.material); return k >= 0 ? cur.map((x, j) => (j === k ? { ...x, ...row } : x)) : [...cur, row] })
+        }} />
+      </Group>
       <Textarea label="Комментарий" value={v.comment} onChange={(e) => setV({ ...v, comment: e.currentTarget.value })} />
-      <Button onClick={save} disabled={!v.supplier || !items.length}>Сохранить</Button>
+      <Button onClick={save} disabled={!v.supplier || !items.length || items.some((i) => !i.material)}>Сохранить</Button>
     </Stack>
   )
 }

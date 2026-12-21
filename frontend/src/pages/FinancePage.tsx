@@ -14,6 +14,7 @@ import { api, ApiError, type Paginated } from '../api/client'
 import { useAuth } from '../auth/AuthContext'
 import { KeyValue, money, showError, Tile, useCommand } from '../features/common'
 import { fmtDate, toIsoDate } from '../lib/format'
+import { EmptyDictHint, QuickAdd } from '../features/Dictionaries'
 
 interface Account { id: string; name: string; kind: string; opening_balance: string; opening_date: string; balance: string | null; version: number }
 interface Category { id: string; name: string; direction: 'in' | 'out'; group: string; group_label: string }
@@ -79,7 +80,11 @@ function TxForm({ onClose, planned }: { onClose: () => void; planned?: Planned }
         {planned && <Alert color="blue">Платёж погасит план «{planned.counterparty || planned.category_name}» на {money(planned.remaining)}. Можно ввести меньшую сумму — остаток останется в плане.</Alert>}
         {!planned && <SegmentedControl data={[{ value: 'out', label: 'Выплата' }, { value: 'in', label: 'Поступление' }]} value={v.direction}
           onChange={(d) => setV({ ...v, direction: d as 'in' | 'out', category: null })} />}
-        <Select label="Счёт" required data={(accounts.data ?? []).map((a) => ({ value: a.id, label: a.name }))} value={v.account} onChange={(account) => setV({ ...v, account })} />
+        <Group gap="xs" align="end" wrap="nowrap">
+          <Select label="Счёт" required style={{ flex: 1 }} nothingFoundMessage="Нет счетов" data={(accounts.data ?? []).map((a) => ({ value: a.id, label: a.name }))} value={v.account} onChange={(account) => setV({ ...v, account })} />
+          <QuickAdd dictKey="accounts" onCreated={(r) => setV((s) => ({ ...s, account: r.id }))} />
+        </Group>
+        <EmptyDictHint dictKey="accounts" show={!!accounts.data && accounts.data.length === 0} />
         <Group grow>
           <DatePickerInput label="Дата движения денег" valueFormat="DD.MM.YYYY" value={v.date} onChange={(d) => setV({ ...v, date: toIsoDate(d) })} />
           <NumberInput label="Сумма, ₽" value={v.amount} min={0} thousandSeparator=" " decimalScale={2} onChange={(amount) => setV({ ...v, amount })} />

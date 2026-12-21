@@ -8,8 +8,11 @@ export type Num = string | number | null
 
 export interface ProductType {
   id: string; name: string; min_length_mm: number; max_length_mm: number; min_width_mm: number; max_width_mm: number
-  thicknesses_mm: number[]; base_price: string | null
+  thicknesses_mm: number[]; base_price: string | null; thickness_prices?: Record<string, string>
 }
+/** Цена за м² для толщины: из таблицы цен типа, иначе базовая. */
+export const priceFor = (pt: ProductType | undefined, thickness: number | null | undefined): string | null =>
+  (thickness ? pt?.thickness_prices?.[String(thickness)] : undefined) ?? pt?.base_price ?? null
 export interface Customer {
   id: string; kind: string; name: string; inn: string; phone: string; email: string; source: string; manager: string | null
   manager_name: string | null; notes: string; duplicates: { id: string; name: string; phone: string; email: string }[]
@@ -23,9 +26,10 @@ export interface Deal {
 export interface OrderItem {
   id?: number; product_type: string; product_type_name?: string; length_mm: number; width_mm: number
   thickness_mm: number | null; color: string; quantity: number; price_per_m2: Num; inserts: string; note: string
+  cuts_count?: number; cutting_price?: Num; inserts_count?: number; inserts_price?: Num
   area_m2?: string; amount?: string; problems?: string[]; exception_approved?: boolean
 }
-export interface Totals { area_m2: string; subtotal: string; total: string; vat: string; grand_total: string; net_revenue: string }
+export interface Totals { area_m2: string; subtotal: string; cutting?: string; inserts?: string; total: string; vat: string; grand_total: string; net_revenue: string }
 export interface Order {
   id: string; number: string; customer: string; customer_name: string; deal: string | null; manager_name: string | null
   status: string; status_label: string; payment_status: string; payment_label: string; paid_amount: string

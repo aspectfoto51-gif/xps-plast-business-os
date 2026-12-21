@@ -35,7 +35,8 @@ for e in json.load(sys.stdin)["entries"]:
 } > .env.new
 mv .env.new .env
 
-docker compose -f docker-compose.prod.yml pull --quiet
+# SKIP_PULL=1 — образы уже собраны на этой VM (infra/build-on-server.sh)
+[[ "${SKIP_PULL:-}" == 1 ]] || docker compose -f docker-compose.prod.yml pull --quiet
 docker compose -f docker-compose.prod.yml up -d --remove-orphans
 
 echo "Ждём, пока приложение ответит..."

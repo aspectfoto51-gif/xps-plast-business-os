@@ -93,7 +93,7 @@ def test_api_owner_only(org, make_user, client_for):
     r = client_for(owner).post("/api/v1/data-import/suppliers/preview/", {"file": f})
     assert r.status_code == 200 and r.json()["ok"] == 1
     assert client_for(owner).get("/api/v1/data-import/materials/template/").status_code == 200
-    assert len(client_for(owner).get("/api/v1/data-import/").json()) == 5
+    assert len(client_for(owner).get("/api/v1/data-import/").json()) == 6
 
 
 def test_check_restore_passes_on_clean_db(org, make_user, capsys):
@@ -111,3 +111,28 @@ def test_bootstrap_idempotent(db, capsys):
 
     u = User.objects.get(username="boss")
     assert u.is_owner and u.check_password("pass-pass-123")
+
+
+def test_product_types_with_prices_by_thickness(org, make_user):
+    from apps.catalog.models import ProductType
+
+    owner = make_user("owner")
+    data = csv(
+        """
+Название,"Толщины, мм","Цены по толщинам, ₽/м²","Базовая цена, ₽/м²","Мин. ширина, мм","Макс. ширина, мм"
+"Панель FRP 1,5 + XPS","20, 30, 50","20: 5 500; 30: 6500",5500,2000,2200
+Панель FRP 1 + XPS,20 30,,,,
+Плохая,20,50: 7500,,,
+"Панель FRP 1,5 + XPS",20,,,,
+"""
+    )
+    p = services.preview(org, "product-types", "pt.csv", data)
+    assert [r["status"] for r in p["rows"]] == ["ok", "ok", "error", "duplicate"]
+    res = services.confirm(org, owner, "product-types", "pt.csv", data)
+    assert res["created"] == 2
+    pt = ProductType.objects.get(name="Панель FRP 1,5 + XPS")
+    assert pt.thicknesses_mm == [20, 30, 50]
+    assert pt.thickness_prices == {"20": "5500.00", "30": "6500.00"}
+    assert (pt.min_width_mm, pt.max_width_mm) == (2000, 2200)
+    assert pt.price_for(30) == Decimal("6500.00")
+    assert pt.price_for(50) == Decimal("5500")  # нет в таблице — базовая
