@@ -8,8 +8,11 @@ export type Num = string | number | null
 
 export interface ProductType {
   id: string; name: string; min_length_mm: number; max_length_mm: number; min_width_mm: number; max_width_mm: number
-  thicknesses_mm: number[]; base_price: string | null
+  thicknesses_mm: number[]; base_price: string | null; thickness_prices?: Record<string, string>
 }
+/** Цена за м² для толщины: из таблицы цен типа, иначе базовая. */
+export const priceFor = (pt: ProductType | undefined, thickness: number | null | undefined): string | null =>
+  (thickness ? pt?.thickness_prices?.[String(thickness)] : undefined) ?? pt?.base_price ?? null
 export interface Customer {
   id: string; kind: string; name: string; inn: string; phone: string; email: string; source: string; manager: string | null
   manager_name: string | null; notes: string; duplicates: { id: string; name: string; phone: string; email: string }[]

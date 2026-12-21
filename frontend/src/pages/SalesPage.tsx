@@ -14,7 +14,7 @@ import { api, ApiError, type Paginated } from '../api/client'
 import { useAuth } from '../auth/AuthContext'
 import {
   type Customer, DEAL_STATUSES, type Deal, KeyValue, money, ORDER_STATUS, type Order, type OrderItem, type ProductType,
-  qty, showError, StatusPill, Tile, useCommand,
+  priceFor, qty, showError, StatusPill, Tile, useCommand,
 } from '../features/common'
 import { fmtDate, fmtDateTime, toIsoDate } from '../lib/format'
 import { EmptyDictHint, QuickAdd } from '../features/Dictionaries'
@@ -252,8 +252,8 @@ function DealsTab({ openOrder }: { openOrder: (id: string) => void }) {
 /* ---------- Заказы ---------- */
 
 const emptyItem = (pt?: ProductType): OrderItem => ({
-  product_type: pt?.id ?? '', length_mm: 6000, width_mm: Math.min(1190, pt?.max_width_mm ?? 1190), thickness_mm: pt?.thicknesses_mm?.[0] ?? null, color: '',
-  quantity: 1, price_per_m2: pt?.base_price ?? '', inserts: '', note: '',
+  product_type: pt?.id ?? '', length_mm: 6000, width_mm: Math.min(Math.max(1190, pt?.min_width_mm ?? 0), pt?.max_width_mm ?? 1190), thickness_mm: pt?.thicknesses_mm?.[0] ?? null, color: '',
+  quantity: 1, price_per_m2: priceFor(pt, pt?.thicknesses_mm?.[0]) ?? '', inserts: '', note: '',
 })
 
 function calcTotals(items: OrderItem[], discount: number, services: number, vatMode: string, vatRate: number) {
@@ -326,7 +326,7 @@ function OrderEditor({ order, onSaved }: { order?: Order; onSaved: (o: Order) =>
                   <Table.Td w={260}>
                     <Select data={(types.data ?? []).map((x) => ({ value: x.id, label: x.name }))} value={it.product_type || null}
                       placeholder="Выберите" searchable nothingFoundMessage="Нет типов панелей" error={!it.product_type}
-                      onChange={(id) => { const p = typeMap[id ?? '']; setItem(i, { product_type: id ?? '', thickness_mm: p?.thicknesses_mm[0] ?? null, price_per_m2: p?.base_price ?? it.price_per_m2 }) }} />
+                      onChange={(id) => { const p = typeMap[id ?? '']; setItem(i, { product_type: id ?? '', thickness_mm: p?.thicknesses_mm[0] ?? null, price_per_m2: priceFor(p, p?.thicknesses_mm[0]) ?? it.price_per_m2 }) }} />
                     {pr.length > 0 && <Text size="xs" c="orange">Вне справочника: {pr.join(', ')}</Text>}
                   </Table.Td>
                   <Table.Td><NumberInput value={it.length_mm} min={1} hideControls onChange={(x) => setItem(i, { length_mm: Number(x) })} /></Table.Td>
@@ -334,7 +334,7 @@ function OrderEditor({ order, onSaved }: { order?: Order; onSaved: (o: Order) =>
                   <Table.Td w={110}>
                     {pt?.thicknesses_mm?.length
                       ? <Select data={pt.thicknesses_mm.map(String)} value={it.thickness_mm ? String(it.thickness_mm) : null} placeholder="мм"
-                          onChange={(x) => setItem(i, { thickness_mm: x ? Number(x) : null })} />
+                          onChange={(x) => { const t = x ? Number(x) : null; setItem(i, { thickness_mm: t, price_per_m2: (t && pt.thickness_prices?.[String(t)]) || it.price_per_m2 }) }} />
                       : <NumberInput value={it.thickness_mm ?? ''} min={1} hideControls placeholder="мм"
                           onChange={(x) => setItem(i, { thickness_mm: x === '' ? null : Number(x) })} />}
                   </Table.Td>
@@ -356,7 +356,7 @@ function OrderEditor({ order, onSaved }: { order?: Order; onSaved: (o: Order) =>
           onClick={() => setItems([...items, emptyItem(types.data?.[0])])}>Добавить позицию</Button>
         <QuickAdd dictKey="product-types" label="Новый тип панели" onCreated={(r) => {
           const nt = r as unknown as ProductType
-          const fill = (it: OrderItem): OrderItem => (it.product_type ? it : { ...it, product_type: nt.id, thickness_mm: nt.thicknesses_mm[0] ?? null, price_per_m2: nt.base_price ?? it.price_per_m2 })
+          const fill = (it: OrderItem): OrderItem => (it.product_type ? it : { ...it, product_type: nt.id, thickness_mm: nt.thicknesses_mm[0] ?? null, price_per_m2: priceFor(nt, nt.thicknesses_mm[0]) ?? it.price_per_m2 })
           setItems((cur) => (cur.length ? cur.map(fill) : [emptyItem(nt)]))
         }} />
       </Group>

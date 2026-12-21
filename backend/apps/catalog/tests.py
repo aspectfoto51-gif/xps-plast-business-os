@@ -26,6 +26,14 @@ def test_owner_fills_product_types_and_order_uses_them(org, make_user, client_fo
     assert upd.status_code == 200, upd.content
     assert upd.json()["thicknesses_mm"] == [80]
 
+    pr = owner.patch(
+        f"/api/v1/product-types/{pt.id}/",
+        {"thickness_prices": {"80": "7 500,5", "100": ""}, "version": pt.version + 1},
+        format="json",
+    )
+    assert pr.status_code == 200, pr.content
+    assert pr.json()["thickness_prices"] == {"80": "7500.50"}
+
 
 @pytest.mark.django_db
 def test_sales_cannot_edit_product_types(org, make_user, client_for):

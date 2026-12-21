@@ -312,6 +312,89 @@ def _planned_create(org, user, d):
     )
 
 
+def _thicknesses(text) -> list[int]:
+    import re
+
+    if not text:
+        return []
+    out = set()
+    for part in re.split(r"[;,/\s]+", str(text).replace("мм", " ")):
+        if not part:
+            continue
+        if not part.isdigit() or int(part) <= 0:
+            raise ValueError(f"толщина «{part}» — нужно целое число мм")
+        out.add(int(part))
+    return sorted(out)
+
+
+def _thickness_prices(text) -> dict[str, str]:
+    """«20: 5500; 30: 6500» -> {"20": "5500.00", "30": "6500.00"}."""
+    import re
+
+    out = {}
+    if not text:
+        return out
+    for part in re.split(r"[;\n]+", str(text)):
+        part = part.strip()
+        if not part:
+            continue
+        m = re.fullmatch(r"(\d+)\s*(?:мм)?\s*[:=—-]\s*([\d\s\xa0.,]+)\s*(?:₽|руб\.?)?", part)
+        if not m:
+            raise ValueError(f"«{part}» — пишите «толщина: цена», например 50: 7500")
+        out[str(int(m.group(1)))] = str(_dec(m.group(2)).quantize(Decimal("0.01")))
+    return out
+
+
+def _ptype_dup(org, d, seen):
+    from apps.catalog.models import ProductType
+
+    k = _norm(d["name"])
+    if k in seen:
+        return "повтор названия в файле"
+    seen.add(k)
+    if any(_norm(p.name) == k for p in ProductType.objects.filter(organization=org, archived_at__isnull=True)):
+        return "тип панели с таким названием уже есть"
+    return None
+
+
+def _ptype_validate(org, d):
+    errs = []
+    try:
+        ts = _thicknesses(d.get("thicknesses"))
+    except ValueError as e:
+        errs.append(str(e))
+        ts = []
+    try:
+        prices = _thickness_prices(d.get("thickness_prices"))
+        extra = [t for t in prices if int(t) not in ts]
+        if extra:
+            errs.append(f"цены для толщин, которых нет в списке толщин: {', '.join(extra)}")
+    except ValueError as e:
+        errs.append(str(e))
+    for a, b, label in (("min_length_mm", "max_length_mm", "длина"), ("min_width_mm", "max_width_mm", "ширина")):
+        if d.get(a) is not None and d.get(b) is not None and d[a] > d[b]:
+            errs.append(f"{label}: минимум больше максимума")
+    return errs
+
+
+def _ptype_create(org, user, d):
+    from apps.catalog.models import ProductType
+
+    dims = ("min_length_mm", "max_length_mm", "min_width_mm", "max_width_mm")
+    fields = {k: d[k] for k in dims if d.get(k) is not None}
+    ProductType.objects.create(
+        organization=org,
+        name=d["name"],
+        technology=d.get("technology") or "",
+        thicknesses_mm=_thicknesses(d.get("thicknesses")),
+        thickness_prices=_thickness_prices(d.get("thickness_prices")),
+        base_price=d.get("base_price"),
+        created_by=user,
+        updated_by=user,
+        **fields,
+    )
+
+
 MATERIAL_KINDS = {
     "frp": "frp",
     "frp-лист": "frp",
@@ -355,6 +438,31 @@ KINDS: dict[str, Kind] = {
             ],
             _supplier_dup,
             _supplier_create,
+        ),
+        Kind(
+            "product-types",
+            "Типы панелей",
+            "Продукция для заказов и сделок: толщины, размеры и цены за м² по толщинам.",
+            [
+                Col("name", "Название", ("наименование", "тип панели"), True, example="Панель FRP 1,5 мм + XPS"),
+                Col("technology", "Технология", example="Стеклопластик + XPS"),
+                Col("thicknesses", "Толщины, мм", ("толщины", "толщина"), example="20, 30, 50, 100, 150"),
+                Col(
+                    "thickness_prices",
+                    "Цены по толщинам, ₽/м²",
+                    ("цены по толщинам", "цены"),
+                    example="20: 5500; 30: 6500; 50: 7500",
+                    hint="толщина: цена через точку с запятой",
+                ),
+                Col("base_price", "Базовая цена, ₽/м²", ("базовая цена", "цена"), parse="decimal", example="5500"),
+                Col("min_length_mm", "Мин. длина, мм", parse="int", example="2000"),
+                Col("max_length_mm", "Макс. длина, мм", parse="int", example="6000"),
+                Col("min_width_mm", "Мин. ширина, мм", parse="int", example="2000"),
+                Col("max_width_mm", "Макс. ширина, мм", parse="int", example="2200"),
+            ],
+            _ptype_dup,
+            _ptype_create,
+            _ptype_validate,
         ),
         Kind(
             "materials",

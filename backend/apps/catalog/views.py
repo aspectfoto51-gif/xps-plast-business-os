@@ -1,3 +1,5 @@
+from decimal import Decimal, InvalidOperation
+
 from rest_framework import serializers
 
 from apps.core.permissions import require
@@ -19,8 +21,25 @@ class ProductTypeSerializer(serializers.ModelSerializer):
             "max_width_mm",
             "thicknesses_mm",
             "base_price",
+            "thickness_prices",
             "version",
         ]
+
+    def validate_thickness_prices(self, value):
+        if not isinstance(value, dict):
+            raise serializers.ValidationError("Ожидается таблица «толщина → цена»")
+        out = {}
+        for k, v in value.items():
+            if v in (None, ""):
+                continue
+            try:
+                t, price = int(k), Decimal(str(v).replace(",", ".").replace(" ", ""))
+            except (ValueError, InvalidOperation):
+                raise serializers.ValidationError(f"Неверная цена для толщины {k}") from None
+            if t <= 0 or price < 0:
+                raise serializers.ValidationError(f"Неверная цена для толщины {k}")
+            out[str(t)] = str(price.quantize(Decimal("0.01")))
+        return out
 
     def validate_thicknesses_mm(self, value):
         if not isinstance(value, list) or not all(isinstance(x, int) and x > 0 for x in value):

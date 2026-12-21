@@ -1,3 +1,5 @@
+from decimal import Decimal
+
 from django.db import models
 
 from apps.core.models import OrgModel
@@ -22,6 +24,9 @@ class ProductType(OrgModel):
     max_width_mm = models.PositiveIntegerField("Макс. ширина, мм", default=1250)
     thicknesses_mm = models.JSONField("Допустимые толщины, мм", default=list, blank=True)
     base_price = models.DecimalField("Базовая цена за м², ₽", max_digits=18, decimal_places=2, null=True, blank=True)
+    thickness_prices = models.JSONField(
+        "Цены за м² по толщинам, ₽", default=dict, blank=True, help_text='{"50": "7500.00"}; нет толщины — базовая'
+    )
 
     class Meta:
         verbose_name = "Тип панели"
@@ -29,6 +34,11 @@ class ProductType(OrgModel):
 
     def __str__(self) -> str:
         return self.name
+
+    def price_for(self, thickness_mm: int | None):
+        """Цена за м² для толщины: из таблицы цен, иначе базовая."""
+        v = self.thickness_prices.get(str(thickness_mm)) if thickness_mm else None
+        return Decimal(str(v)) if v not in (None, "") else self.base_price
 
     def check_dimensions(self, length_mm: int, width_mm: int, thickness_mm: int | None) -> list[str]:
         problems = []

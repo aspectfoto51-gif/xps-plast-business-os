@@ -20,7 +20,7 @@ type Opt = { value: string; label: string }
 interface Field {
   key: string
   label: string
-  type: 'text' | 'textarea' | 'number' | 'select' | 'thicknesses' | 'date'
+  type: 'text' | 'textarea' | 'number' | 'select' | 'thicknesses' | 'thicknessPrices' | 'date'
   required?: boolean
   options?: Opt[]
   /** Варианты из другого справочника. */
@@ -71,12 +71,13 @@ export const DICTS: Record<DictKey, Dict> = {
     title: 'Типы панелей', one: 'тип панели', path: '/product-types/', queryKey: ['product-types'], paginated: false, perm: 'admin.settings',
     hint: 'Наименования продукции для заказов и сделок: допустимые размеры, толщины и базовая цена за м².',
     label: (r) => String(r.name),
-    blank: () => ({ name: '', technology: '', min_length_mm: 500, max_length_mm: 6000, min_width_mm: 300, max_width_mm: 1250, thicknesses_mm: [], base_price: '' }),
+    blank: () => ({ name: '', technology: '', min_length_mm: 500, max_length_mm: 6000, min_width_mm: 300, max_width_mm: 1250, thicknesses_mm: [], thickness_prices: {}, base_price: '' }),
     fields: [
       { key: 'name', label: 'Наименование', type: 'text', required: true, span: true },
       { key: 'technology', label: 'Технология', type: 'text' },
       { key: 'base_price', label: 'Базовая цена за м², ₽', type: 'number', decimals: 2, nullable: true },
       { key: 'thicknesses_mm', label: 'Толщины, мм', type: 'thicknesses', span: true, description: 'Введите число и нажмите Enter, например 50, 80, 100' },
+      { key: 'thickness_prices', label: 'Цена за м² по толщинам, ₽', type: 'thicknessPrices', span: true, description: 'Если для толщины цена не указана, берётся базовая' },
       { key: 'min_length_mm', label: 'Мин. длина, мм', type: 'number' },
       { key: 'max_length_mm', label: 'Макс. длина, мм', type: 'number' },
       { key: 'min_width_mm', label: 'Мин. ширина, мм', type: 'number' },
@@ -87,7 +88,11 @@ export const DICTS: Record<DictKey, Dict> = {
       { label: 'Толщины, мм', render: (r) => ((r.thicknesses_mm as number[]) ?? []).join(', ') || '—' },
       { label: 'Длина, мм', render: (r) => `${r.min_length_mm}–${r.max_length_mm}` },
       { label: 'Ширина, мм', render: (r) => `${r.min_width_mm}–${r.max_width_mm}` },
-      { label: 'Цена за м²', render: (r) => money(r.base_price as string) },
+      { label: 'Цена за м²', render: (r) => {
+        const tp = (r.thickness_prices ?? {}) as Record<string, string>
+        const parts = ((r.thicknesses_mm as number[]) ?? []).filter((t) => tp[String(t)]).map((t) => `${t} мм — ${money(tp[String(t)])}`)
+        return parts.length ? parts.join(', ') : money(r.base_price as string)
+      } },
     ],
   },
   materials: {
@@ -216,7 +221,7 @@ function RefSelect({ field, value, onChange }: { field: Field; value: unknown; o
   )
 }
 
-function FieldInput({ field, value, onChange }: { field: Field; value: unknown; onChange: (v: unknown) => void }) {
+function FieldInput({ field, value, onChange, all }: { field: Field; value: unknown; onChange: (v: unknown) => void; all: Record<string, unknown> }) {
   const common = { label: field.label, required: field.required, description: field.description }
   switch (field.type) {
     case 'text':
@@ -231,6 +236,23 @@ function FieldInput({ field, value, onChange }: { field: Field; value: unknown; 
     case 'thicknesses':
       return <TagsInput {...common} value={((value as number[]) ?? []).map(String)} splitChars={[',', ' ', ';']}
         onChange={(tags) => onChange([...new Set(tags.map((t) => Number(t.replace(',', '.'))).filter((n) => Number.isInteger(n) && n > 0))].sort((a, b) => a - b))} />
+    case 'thicknessPrices': {
+      const ts = (all.thicknesses_mm as number[]) ?? []
+      const prices = (value as Record<string, string | number>) ?? {}
+      if (!ts.length) return null
+      return (
+        <Stack gap={4}>
+          <Text size="sm" fw={500}>{field.label}</Text>
+          <Group gap="xs">
+            {ts.map((t) => (
+              <NumberInput key={t} w={130} label={`${t} мм`} min={0} decimalScale={2} thousandSeparator=" " value={prices[String(t)] ?? ''}
+                onChange={(x) => onChange({ ...prices, [String(t)]: x === '' ? '' : String(x) })} />
+            ))}
+          </Group>
+          {field.description && <Text size="xs" c="dimmed">{field.description}</Text>}
+        </Stack>
+      )
+    }
     case 'select':
       if (field.ref) return <RefSelect field={field} value={value} onChange={onChange} />
       return <Select {...common} data={field.options ?? []} value={(value as string) ?? null} onChange={onChange} allowDeselect={false} />
@@ -271,7 +293,7 @@ export function DictForm({ dictKey, row, onClose, onSaved }: {
         <SimpleGrid cols={{ base: 1, sm: 2 }}>
           {d.fields.map((f) => (
             <div key={f.key} style={f.span ? { gridColumn: '1 / -1' } : undefined}>
-              <FieldInput field={f} value={v[f.key]} onChange={(x) => setV((s) => ({ ...s, [f.key]: x }))} />
+              <FieldInput field={f} value={v[f.key]} all={v} onChange={(x) => setV((s) => ({ ...s, [f.key]: x }))} />
             </div>
           ))}
         </SimpleGrid>
