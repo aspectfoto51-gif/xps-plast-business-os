@@ -7,10 +7,12 @@ import { useForm } from '@mantine/form'
 import { notifications } from '@mantine/notifications'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { IconDots, IconUserPlus } from '@tabler/icons-react'
+import { useSearchParams } from 'react-router-dom'
 import { api, ApiError, type Paginated } from '../api/client'
 import { useAuth } from '../auth/AuthContext'
 import { NotifySettingsCard, OrgRulesCard } from '../features/SettingsExtra'
 import { DataImportPanel } from '../features/DataImport'
+import { canEditAnyDict, DictionariesPanel } from '../features/Dictionaries'
 import { useUsers } from '../components/useUsers'
 import { fmtDateTime } from '../lib/format'
 
@@ -124,6 +126,8 @@ export function SettingsPage() {
   const [inviteOpen, setInviteOpen] = useState(false)
   const [link, setLink] = useState<{ link: string; title: string } | null>(null)
   const [deactivating, setDeactivating] = useState<Staff | null>(null)
+  const [params, setParams] = useSearchParams()
+  const tab = params.get('tab') || (can('admin.users') ? 'staff' : 'profile')
   const staff = useQuery({ queryKey: ['staff'], queryFn: () => api<Paginated<Staff>>('/staff/', { params: { page_size: 500 } }), enabled: can('admin.users') })
   const roles = useQuery({ queryKey: ['staff', 'roles'], queryFn: () => api<{ code: string; name: string }[]>('/staff/roles/'), enabled: can('admin.users') })
   const roleName = (c: string) => roles.data?.find((r) => r.code === c)?.name ?? c
@@ -142,11 +146,12 @@ export function SettingsPage() {
   return (
     <Stack>
       <Title order={2}>Настройки</Title>
-      <Tabs defaultValue={can('admin.users') ? 'staff' : 'profile'}>
+      <Tabs value={tab} onChange={(t) => t && setParams({ tab: t }, { replace: true })}>
         <Tabs.List>
           {can('admin.users') && <Tabs.Tab value="staff">Сотрудники</Tabs.Tab>}
           <Tabs.Tab value="profile">Мой профиль</Tabs.Tab>
-          {can('admin.settings') && <Tabs.Tab value="refs">Правила и справочники</Tabs.Tab>}
+          {canEditAnyDict(can) && <Tabs.Tab value="dicts">Справочники</Tabs.Tab>}
+          {can('admin.settings') && <Tabs.Tab value="refs">Правила</Tabs.Tab>}
           {can('admin.settings') && <Tabs.Tab value="import">Перенос данных</Tabs.Tab>}
         </Tabs.List>
         <Tabs.Panel value="staff" pt="md">
@@ -199,10 +204,13 @@ export function SettingsPage() {
           </Card>
           <Box mt="md"><NotifySettingsCard /></Box>
         </Tabs.Panel>
+        <Tabs.Panel value="dicts" pt="md">
+          {canEditAnyDict(can) && <DictionariesPanel />}
+        </Tabs.Panel>
         <Tabs.Panel value="refs" pt="md">
           <OrgRulesCard />
           <Card withBorder mt="md">
-            <Text size="sm">Роли и их разрешения, отделы, производственный календарь, справочники материалов и изделий настраиваются в административной панели.</Text>
+            <Text size="sm">Роли и их разрешения, отделы и производственный календарь настраиваются в административной панели. Типы панелей, материалы, поставщики, счета и участки — на вкладке «Справочники».</Text>
             <Anchor href="/admin/" mt="sm" display="block">Открыть административную панель</Anchor>
           </Card>
         </Tabs.Panel>

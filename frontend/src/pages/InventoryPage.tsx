@@ -6,6 +6,7 @@ import { api, type Paginated } from '../api/client'
 import { useAuth } from '../auth/AuthContext'
 import { type Balance, type Material, qty, useCommand } from '../features/common'
 import { fmtDate, fmtDateTime } from '../lib/format'
+import { EmptyDictHint, QuickAdd } from '../features/Dictionaries'
 
 interface Movement {
   id: string; material: string; material_name: string; kind: string; kind_label: string; delta: string; status: string
@@ -35,8 +36,12 @@ function MovementForm({ kind, material, onClose }: { kind: string; material?: st
     <Modal opened onClose={onClose} title={f.title}>
       <Stack>
         {f.hint && <Text size="sm" c="dimmed">{f.hint}</Text>}
-        <Select label="Материал" searchable value={m} onChange={setM}
-          data={(materials.data?.results ?? []).map((x) => ({ value: x.id, label: `${x.name} (${x.unit_label})` }))} />
+        <Group gap="xs" align="end" wrap="nowrap">
+          <Select label="Материал" searchable value={m} onChange={setM} style={{ flex: 1 }} nothingFoundMessage="Нет материалов"
+            data={(materials.data?.results ?? []).map((x) => ({ value: x.id, label: `${x.name} (${x.unit_label})` }))} />
+          <QuickAdd dictKey="materials" onCreated={(r) => setM(r.id)} />
+        </Group>
+        <EmptyDictHint dictKey="materials" show={!!materials.data && materials.data.results.length === 0} />
         <NumberInput label={kind === 'adjustment' ? 'Отклонение' : 'Количество'} value={q} onChange={setQ} decimalScale={4}
           allowNegative={kind === 'adjustment'} />
         <Textarea label={needReason ? 'Причина' : 'Комментарий'} required={needReason} value={comment} onChange={(e) => setComment(e.currentTarget.value)} />

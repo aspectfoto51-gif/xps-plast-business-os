@@ -17,6 +17,7 @@ import {
   qty, showError, StatusPill, Tile, useCommand,
 } from '../features/common'
 import { fmtDate, fmtDateTime, toIsoDate } from '../lib/format'
+import { EmptyDictHint, QuickAdd } from '../features/Dictionaries'
 
 const useCustomers = () =>
   useQuery({
@@ -147,8 +148,15 @@ function DealForm({ deal, onDone }: { deal?: Deal; onDone: () => void }) {
       </Group>
       <TextInput label="Что продаём" placeholder="Например: ангар 24×48, стены" value={v.title} onChange={(e) => setV({ ...v, title: e.currentTarget.value })} />
       <SimpleGrid cols={3}>
-        <Select label="Тип панели" data={(types.data ?? []).map((t) => ({ value: t.id, label: t.name }))} value={v.product_type}
-          onChange={(product_type) => setV({ ...v, product_type })} clearable />
+        <Stack gap={2}>
+          <Group gap="xs" align="end" wrap="nowrap">
+            <Select label="Тип панели" data={(types.data ?? []).map((t) => ({ value: t.id, label: t.name }))} value={v.product_type}
+              onChange={(product_type) => setV({ ...v, product_type })} clearable searchable style={{ flex: 1 }}
+              nothingFoundMessage="Нет типов панелей" />
+            <QuickAdd dictKey="product-types" onCreated={(r) => setV((s) => ({ ...s, product_type: r.id }))} />
+          </Group>
+          <EmptyDictHint dictKey="product-types" show={!!types.data && types.data.length === 0} />
+        </Stack>
         <NumberInput label="Площадь, м²" value={v.area_m2 ?? ''} onChange={(a) => setV({ ...v, area_m2: String(a) })} thousandSeparator=" " />
         <NumberInput label="Сумма, ₽" value={v.amount ?? ''} onChange={(a) => setV({ ...v, amount: String(a) })} thousandSeparator=" " />
         <NumberInput label="Вероятность, %" min={0} max={100} value={v.probability} onChange={(p) => setV({ ...v, probability: Number(p) })} />
@@ -315,16 +323,20 @@ function OrderEditor({ order, onSaved }: { order?: Order; onSaved: (o: Order) =>
               const pr = problems(it)
               return (
                 <Table.Tr key={i}>
-                  <Table.Td w={200}>
+                  <Table.Td w={260}>
                     <Select data={(types.data ?? []).map((x) => ({ value: x.id, label: x.name }))} value={it.product_type || null}
+                      placeholder="Выберите" searchable nothingFoundMessage="Нет типов панелей" error={!it.product_type}
                       onChange={(id) => { const p = typeMap[id ?? '']; setItem(i, { product_type: id ?? '', thickness_mm: p?.thicknesses_mm[0] ?? null, price_per_m2: p?.base_price ?? it.price_per_m2 }) }} />
                     {pr.length > 0 && <Text size="xs" c="orange">Вне справочника: {pr.join(', ')}</Text>}
                   </Table.Td>
                   <Table.Td><NumberInput value={it.length_mm} min={1} hideControls onChange={(x) => setItem(i, { length_mm: Number(x) })} /></Table.Td>
                   <Table.Td><NumberInput value={it.width_mm} min={1} hideControls onChange={(x) => setItem(i, { width_mm: Number(x) })} /></Table.Td>
-                  <Table.Td w={100}>
-                    <Select data={(pt?.thicknesses_mm ?? []).map(String)} value={it.thickness_mm ? String(it.thickness_mm) : null}
-                      onChange={(x) => setItem(i, { thickness_mm: x ? Number(x) : null })} />
+                  <Table.Td w={110}>
+                    {pt?.thicknesses_mm?.length
+                      ? <Select data={pt.thicknesses_mm.map(String)} value={it.thickness_mm ? String(it.thickness_mm) : null} placeholder="мм"
+                          onChange={(x) => setItem(i, { thickness_mm: x ? Number(x) : null })} />
+                      : <NumberInput value={it.thickness_mm ?? ''} min={1} hideControls placeholder="мм"
+                          onChange={(x) => setItem(i, { thickness_mm: x === '' ? null : Number(x) })} />}
                   </Table.Td>
                   <Table.Td><TextInput value={it.color} onChange={(e) => setItem(i, { color: e.currentTarget.value })} /></Table.Td>
                   <Table.Td w={90}><NumberInput value={it.quantity} min={1} onChange={(x) => setItem(i, { quantity: Number(x) })} /></Table.Td>
@@ -338,8 +350,16 @@ function OrderEditor({ order, onSaved }: { order?: Order; onSaved: (o: Order) =>
           </Table.Tbody>
         </Table>
       </ScrollArea>
-      <Button variant="light" leftSection={<IconPlus size={16} />} w="fit-content"
-        onClick={() => setItems([...items, emptyItem(types.data?.[0])])}>Добавить позицию</Button>
+      <EmptyDictHint dictKey="product-types" show={!!types.data && types.data.length === 0} />
+      <Group gap="sm">
+        <Button variant="light" leftSection={<IconPlus size={16} />} w="fit-content"
+          onClick={() => setItems([...items, emptyItem(types.data?.[0])])}>Добавить позицию</Button>
+        <QuickAdd dictKey="product-types" label="Новый тип панели" onCreated={(r) => {
+          const nt = r as unknown as ProductType
+          const fill = (it: OrderItem): OrderItem => (it.product_type ? it : { ...it, product_type: nt.id, thickness_mm: nt.thicknesses_mm[0] ?? null, price_per_m2: nt.base_price ?? it.price_per_m2 })
+          setItems((cur) => (cur.length ? cur.map(fill) : [emptyItem(nt)]))
+        }} />
+      </Group>
       <Text fw={600}>3. Деньги и условия</Text>
       <SimpleGrid cols={{ base: 2, md: 4 }}>
         <Select label="НДС" data={[{ value: 'none', label: 'Без НДС' }, { value: 'included', label: 'НДС в сумме' }, { value: 'on_top', label: 'НДС сверху' }]}
@@ -361,7 +381,10 @@ function OrderEditor({ order, onSaved }: { order?: Order; onSaved: (o: Order) =>
           <Text size="lg">Итого: <b>{money(t.grand)}</b></Text>
         </Group>
       </Card>
-      <Group justify="end"><Button onClick={save} disabled={!v.customer}>Сохранить заказ</Button></Group>
+      <Group justify="end">
+        {items.some((it) => !it.product_type) && <Text size="sm" c="red">Выберите тип панели во всех позициях</Text>}
+        <Button onClick={save} disabled={!v.customer || items.some((it) => !it.product_type)}>Сохранить заказ</Button>
+      </Group>
     </Stack>
   )
 }

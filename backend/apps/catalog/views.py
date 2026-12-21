@@ -22,6 +22,11 @@ class ProductTypeSerializer(serializers.ModelSerializer):
             "version",
         ]
 
+    def validate_thicknesses_mm(self, value):
+        if not isinstance(value, list) or not all(isinstance(x, int) and x > 0 for x in value):
+            raise serializers.ValidationError("Укажите толщины целыми числами в мм, например [50, 80, 100]")
+        return sorted(set(value))
+
 
 class MaterialSerializer(serializers.ModelSerializer):
     unit_label = serializers.CharField(source="get_unit_display", read_only=True)

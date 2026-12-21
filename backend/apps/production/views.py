@@ -175,10 +175,21 @@ class ResourceSerializer(serializers.ModelSerializer):
 
 
 class ResourceViewSet(OrgScopedViewSet):
-    queryset = Resource.objects.all()
+    """Участки/линии: читают все, меняет администратор (Настройки → Справочники)."""
+
+    queryset = Resource.objects.order_by("created_at")
     serializer_class = ResourceSerializer
     pagination_class = None
-    http_method_names = ["get"]
+
+    def get_permissions(self):
+        if self.action in ("list", "retrieve"):
+            return super().get_permissions()
+        return [require("admin.settings")()]
+
+    def get_queryset(self):
+        if self.action == "list":
+            services.default_resource(self.request.user.organization)  # хотя бы «Цех (общая мощность)»
+        return super().get_queryset()
 
 
 class DowntimeSerializer(serializers.ModelSerializer):
