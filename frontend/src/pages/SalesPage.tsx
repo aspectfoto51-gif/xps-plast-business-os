@@ -313,54 +313,52 @@ function OrderEditor({ order, onSaved }: { order?: Order; onSaved: (o: Order) =>
           onChange={(d) => setV({ ...v, due_date: toIsoDate(d) })} />
       </Group>
       <Text fw={600}>2. Панели</Text>
-      <ScrollArea>
-        <Table miw={1350}>
-          <Table.Thead><Table.Tr><Table.Th>Тип</Table.Th><Table.Th>Длина, мм</Table.Th><Table.Th>Ширина, мм</Table.Th>
-            <Table.Th>Толщина</Table.Th><Table.Th>Цвет / RAL</Table.Th><Table.Th>Кол-во</Table.Th><Table.Th>Цена за м²</Table.Th>
-            <Table.Th>Раскрой, ₽/шт</Table.Th><Table.Th>Закладные</Table.Th><Table.Th>м²</Table.Th><Table.Th>Сумма</Table.Th><Table.Th /></Table.Tr></Table.Thead>
-          <Table.Tbody>
-            {items.map((it, i) => {
-              const pt = typeMap[it.product_type]
-              const pr = problems(it)
-              return (
-                <Table.Tr key={i}>
-                  <Table.Td w={260}>
-                    <Select data={(types.data ?? []).map((x) => ({ value: x.id, label: x.name }))} value={it.product_type || null}
-                      placeholder="Выберите" searchable nothingFoundMessage="Нет типов панелей" error={!it.product_type}
-                      onChange={(id) => { const p = typeMap[id ?? '']; setItem(i, { product_type: id ?? '', thickness_mm: p?.thicknesses_mm[0] ?? null, price_per_m2: priceFor(p, p?.thicknesses_mm[0]) ?? it.price_per_m2 }) }} />
-                    {pr.length > 0 && <Text size="xs" c="orange">Вне справочника: {pr.join(', ')}</Text>}
-                  </Table.Td>
-                  <Table.Td><NumberInput value={it.length_mm} min={1} hideControls onChange={(x) => setItem(i, { length_mm: Number(x) })} /></Table.Td>
-                  <Table.Td><NumberInput value={it.width_mm} min={1} hideControls onChange={(x) => setItem(i, { width_mm: Number(x) })} /></Table.Td>
-                  <Table.Td w={110}>
-                    {pt?.thicknesses_mm?.length
-                      ? <Select data={pt.thicknesses_mm.map(String)} value={it.thickness_mm ? String(it.thickness_mm) : null} placeholder="мм"
-                          onChange={(x) => { const t = x ? Number(x) : null; setItem(i, { thickness_mm: t, price_per_m2: (t && pt.thickness_prices?.[String(t)]) || it.price_per_m2 }) }} />
-                      : <NumberInput value={it.thickness_mm ?? ''} min={1} hideControls placeholder="мм"
-                          onChange={(x) => setItem(i, { thickness_mm: x === '' ? null : Number(x) })} />}
-                  </Table.Td>
-                  <Table.Td><TextInput value={it.color} onChange={(e) => setItem(i, { color: e.currentTarget.value })} /></Table.Td>
-                  <Table.Td w={90}><NumberInput value={it.quantity} min={1} onChange={(x) => setItem(i, { quantity: Number(x) })} /></Table.Td>
-                  <Table.Td w={120}><NumberInput value={it.price_per_m2 ?? ''} min={0} hideControls thousandSeparator=" "
-                    onChange={(x) => setItem(i, { price_per_m2: String(x) })} /></Table.Td>
-                  <Table.Td w={110}><NumberInput value={it.cutting_price ?? ''} min={0} hideControls thousandSeparator=" " placeholder="0"
-                    onChange={(x) => setItem(i, { cutting_price: x === '' ? 0 : String(x) })} /></Table.Td>
-                  <Table.Td w={200}>
-                    <Group gap={4} wrap="nowrap">
-                      <TextInput placeholder="какие" value={it.inserts} onChange={(e) => setItem(i, { inserts: e.currentTarget.value })} style={{ flex: 1 }} />
-                      <NumberInput w={90} value={it.inserts_price ?? ''} min={0} hideControls thousandSeparator=" " placeholder="₽/шт"
-                        onChange={(x) => setItem(i, { inserts_price: x === '' ? 0 : String(x) })} />
-                    </Group>
-                  </Table.Td>
-                  <Table.Td>{qty((it.length_mm * it.width_mm * it.quantity) / 1e6)}</Table.Td>
-                  <Table.Td style={{ whiteSpace: 'nowrap' }}>{money((it.length_mm * it.width_mm * it.quantity) / 1e6 * Number(it.price_per_m2 || 0) + it.quantity * (Number(it.cutting_price || 0) + Number(it.inserts_price || 0)))}</Table.Td>
-                  <Table.Td><ActionIcon variant="subtle" color="red" onClick={() => setItems(items.filter((_, k) => k !== i))} aria-label="Удалить"><IconTrash size={16} /></ActionIcon></Table.Td>
-                </Table.Tr>
-              )
-            })}
-          </Table.Tbody>
-        </Table>
-      </ScrollArea>
+      <Stack gap="sm">
+        {items.map((it, i) => {
+          const pt = typeMap[it.product_type]
+          const pr = problems(it)
+          const area = (it.length_mm * it.width_mm * it.quantity) / 1e6
+          const panels = area * Number(it.price_per_m2 || 0)
+          const extras = it.quantity * (Number(it.cutting_price || 0) + Number(it.inserts_price || 0))
+          return (
+            <Card key={i} withBorder padding="sm">
+              <Group justify="space-between" mb="xs">
+                <Text fw={600} size="sm">Позиция {i + 1}</Text>
+                <Group gap="md">
+                  <Text size="sm">{qty(area, 'м²')} · <b>{money(panels + extras)}</b></Text>
+                  <ActionIcon variant="subtle" color="red" onClick={() => setItems(items.filter((_, k) => k !== i))} aria-label="Удалить позицию"><IconTrash size={16} /></ActionIcon>
+                </Group>
+              </Group>
+              <SimpleGrid cols={{ base: 2, sm: 4, lg: 7 }} spacing="sm">
+                <div style={{ gridColumn: 'span 2' }}>
+                  <Select label="Тип панели" data={(types.data ?? []).map((x) => ({ value: x.id, label: x.name }))} value={it.product_type || null}
+                    placeholder="Выберите" searchable nothingFoundMessage="Нет типов панелей" error={!it.product_type}
+                    onChange={(id) => { const p = typeMap[id ?? '']; setItem(i, { product_type: id ?? '', thickness_mm: p?.thicknesses_mm[0] ?? null, price_per_m2: priceFor(p, p?.thicknesses_mm[0]) ?? it.price_per_m2 }) }} />
+                  {pr.length > 0 && <Text size="xs" c="orange">Вне справочника: {pr.join(', ')}</Text>}
+                </div>
+                <NumberInput label="Длина, мм" value={it.length_mm} min={1} hideControls onChange={(x) => setItem(i, { length_mm: Number(x) })} />
+                <NumberInput label="Ширина, мм" value={it.width_mm} min={1} hideControls onChange={(x) => setItem(i, { width_mm: Number(x) })} />
+                {pt?.thicknesses_mm?.length
+                  ? <Select label="Толщина, мм" data={pt.thicknesses_mm.map(String)} value={it.thickness_mm ? String(it.thickness_mm) : null}
+                      onChange={(x) => { const t = x ? Number(x) : null; setItem(i, { thickness_mm: t, price_per_m2: (t && pt.thickness_prices?.[String(t)]) || it.price_per_m2 }) }} />
+                  : <NumberInput label="Толщина, мм" value={it.thickness_mm ?? ''} min={1} hideControls
+                      onChange={(x) => setItem(i, { thickness_mm: x === '' ? null : Number(x) })} />}
+                <NumberInput label="Кол-во, шт" value={it.quantity} min={1} onChange={(x) => setItem(i, { quantity: Number(x) })} />
+                <NumberInput label="Цена за м², ₽" value={it.price_per_m2 ?? ''} min={0} hideControls thousandSeparator=" "
+                  onChange={(x) => setItem(i, { price_per_m2: String(x) })} />
+                <TextInput label="Цвет / RAL" value={it.color} onChange={(e) => setItem(i, { color: e.currentTarget.value })} />
+                <NumberInput label="Раскрой, ₽/панель" value={it.cutting_price ?? ''} min={0} hideControls thousandSeparator=" " placeholder="0"
+                  onChange={(x) => setItem(i, { cutting_price: x === '' ? 0 : String(x) })} />
+                <TextInput label="Закладные (какие)" placeholder="например, 4 шт под крепёж" value={it.inserts} style={{ gridColumn: 'span 2' }}
+                  onChange={(e) => setItem(i, { inserts: e.currentTarget.value })} />
+                <NumberInput label="Закладные, ₽/панель" value={it.inserts_price ?? ''} min={0} hideControls thousandSeparator=" " placeholder="0"
+                  onChange={(x) => setItem(i, { inserts_price: x === '' ? 0 : String(x) })} />
+              </SimpleGrid>
+              {extras > 0 && <Text size="xs" c="dimmed" mt={6}>Панели {money(panels)} + раскрой и закладные {money(extras)}</Text>}
+            </Card>
+          )
+        })}
+      </Stack>
       <EmptyDictHint dictKey="product-types" show={!!types.data && types.data.length === 0} />
       <Group gap="sm">
         <Button variant="light" leftSection={<IconPlus size={16} />} w="fit-content"
