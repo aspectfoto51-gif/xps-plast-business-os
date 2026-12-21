@@ -152,7 +152,7 @@ REST_FRAMEWORK = {
     "DEFAULT_PAGINATION_CLASS": "apps.core.pagination.StandardPagination",
     "DEFAULT_SCHEMA_CLASS": "drf_spectacular.openapi.AutoSchema",
     "EXCEPTION_HANDLER": "apps.core.exceptions.api_exception_handler",
-    "DEFAULT_THROTTLE_RATES": {"login": "10/min"},
+    "DEFAULT_THROTTLE_RATES": {"login": "10/min", "password_reset": "10/hour"},
 }
 
 SPECTACULAR_SETTINGS = {
@@ -174,6 +174,8 @@ CELERY_BEAT_SCHEDULE = {
 # Двухфакторный вход обязателен для собственников (раздел 15 ТЗ)
 MFA_REQUIRED_FOR_OWNERS = env_bool("MFA_REQUIRED_FOR_OWNERS", True)
 INVITATION_TTL_HOURS = 72
+# Срок одноразовой ссылки для смены пароля (и из «Забыл пароль», и выданной руководителем)
+PASSWORD_RESET_TIMEOUT = int(env("PASSWORD_RESET_TIMEOUT_HOURS", "24")) * 3600
 APP_BASE_URL = env("APP_BASE_URL", "http://localhost:5173")
 
 # Telegram-бот (необязательный канал). Без токена уведомления остаются только в приложении.
@@ -181,10 +183,17 @@ TELEGRAM_BOT_TOKEN = env("TELEGRAM_BOT_TOKEN", "")
 TELEGRAM_BOT_USERNAME = env("TELEGRAM_BOT_USERNAME", "")
 TELEGRAM_WEBHOOK_SECRET = env("TELEGRAM_WEBHOOK_SECRET", "")
 
-EMAIL_BACKEND = env("EMAIL_BACKEND", "django.core.mail.backends.console.EmailBackend")
 EMAIL_HOST = env("EMAIL_HOST", "postbox.cloud.yandex.net")
 EMAIL_PORT = int(env("EMAIL_PORT", "587"))
 EMAIL_HOST_USER = env("EMAIL_HOST_USER", "")
+# Если заданы SMTP-логин и пароль — письма уходят по-настоящему; иначе только печатаются в лог.
+EMAIL_BACKEND = env(
+    "EMAIL_BACKEND",
+    "django.core.mail.backends.smtp.EmailBackend"
+    if EMAIL_HOST_USER
+    else "django.core.mail.backends.console.EmailBackend",
+)
+EMAIL_TIMEOUT = 15
 EMAIL_HOST_PASSWORD = env("EMAIL_HOST_PASSWORD", "")
 EMAIL_USE_TLS = True
 DEFAULT_FROM_EMAIL = env("DEFAULT_FROM_EMAIL", "noreply@xps-plast.ru")

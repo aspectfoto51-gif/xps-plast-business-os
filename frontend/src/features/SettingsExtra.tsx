@@ -1,6 +1,6 @@
 /** Настройки уведомлений и Telegram (профиль) и правила организации (администратор). */
 import { useState } from 'react'
-import { Alert, Anchor, Button, Card, Code, Group, Loader, NumberInput, Select, Stack, Switch, Text } from '@mantine/core'
+import { Alert, Anchor, Button, Card, Code, Group, Loader, NumberInput, PasswordInput, Select, Stack, Switch, Text, TextInput } from '@mantine/core'
 import { notifications } from '@mantine/notifications'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { api } from '../api/client'
@@ -91,6 +91,50 @@ export function OrgRulesCard() {
         <NumberInput label="Порог перегрузки цеха, %" value={r.load_warning_pct} min={50} max={200} onChange={(x) => setV({ ...r, load_warning_pct: Number(x) })} />
         <NumberInput label="Отставание KPI от плана для сигнала, п.п." value={r.kpi_lag_warning_pct} min={0} max={100} onChange={(x) => setV({ ...r, kpi_lag_warning_pct: Number(x) })} />
         <Button w="fit-content" disabled={!v} onClick={save}>Сохранить</Button>
+      </Stack>
+    </Card>
+  )
+}
+
+interface Recovery { email: string; telegram_linked: boolean; channels: string[] }
+
+/** Куда придёт ссылка «Забыл пароль». Почту можно сменить только с текущим паролем. */
+export function RecoveryCard() {
+  const qc = useQueryClient()
+  const q = useQuery({ queryKey: ['recovery'], queryFn: () => api<Recovery>('/auth/recovery/') })
+  const [email, setEmail] = useState<string | null>(null)
+  const [password, setPassword] = useState('')
+  const [busy, setBusy] = useState(false)
+  const r = q.data
+  if (!r) return <Loader />
+  const value = email ?? r.email
+  const save = async () => {
+    setBusy(true)
+    try {
+      const d = await api<Recovery>('/auth/recovery/', { method: 'PUT', body: { email: value, password } })
+      qc.setQueryData(['recovery'], d)
+      setEmail(null)
+      setPassword('')
+      notifications.show({ color: 'green', message: 'Почта сохранена' })
+    } catch (e) { showError(e) } finally { setBusy(false) }
+  }
+  const where = [r.channels.includes('email') && `почту ${r.email}`, r.channels.includes('telegram') && 'Telegram'].filter(Boolean).join(' и ')
+  return (
+    <Card withBorder>
+      <Text fw={600} mb="xs">Восстановление пароля</Text>
+      <Stack gap="sm">
+        {where
+          ? <Text size="sm">Если забудете пароль, нажмите «Забыли пароль?» на странице входа — ссылка придёт на {where}.</Text>
+          : <Alert color="orange">Укажите почту или привяжите Telegram, иначе восстановить пароль самостоятельно не получится.</Alert>}
+        <Group align="end">
+          <TextInput label="Почта" type="email" value={value} onChange={(e) => setEmail(e.currentTarget.value)} w={260} />
+          {email !== null && email !== r.email && (
+            <>
+              <PasswordInput label="Текущий пароль" value={password} onChange={(e) => setPassword(e.currentTarget.value)} w={200} autoComplete="current-password" />
+              <Button onClick={save} loading={busy} disabled={!password}>Сохранить</Button>
+            </>
+          )}
+        </Group>
       </Stack>
     </Card>
   )

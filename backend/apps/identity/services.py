@@ -1,16 +1,24 @@
 import hashlib
+import html
+import logging
 import secrets
 from datetime import timedelta
 
 from django.conf import settings
+from django.contrib.auth.tokens import default_token_generator
 from django.contrib.sessions.models import Session
+from django.core.cache import cache
 from django.core.mail import send_mail
 from django.db import transaction
 from django.utils import timezone
+from django.utils.encoding import force_bytes
+from django.utils.http import urlsafe_base64_encode
 
 from apps.core.exceptions import BusinessRuleError
 
 from .models import Invitation, User
+
+logger = logging.getLogger(__name__)
 
 
 def hash_token(token: str) -> str:
@@ -142,3 +150,86 @@ def deactivate(user: User, by: User, reassign_to: User | None, request=None):
     user.deactivated_at = timezone.now()
     user.save(update_fields=["is_active", "deactivated_at"])
     revoke_sessions(user)
+
+
+# ---------- Восстановление пароля ----------
+
+# Повторная ссылка тому же сотруднику — не чаще, чем раз в RESET_COOLDOWN секунд.
+RESET_COOLDOWN = 120
+
+
+def password_reset_link(user: User) -> str:
+    """Одноразовая ссылка: перестаёт работать после смены пароля или входа, срок — PASSWORD_RESET_TIMEOUT."""
+    uid = urlsafe_base64_encode(force_bytes(user.pk))
+    token = default_token_generator.make_token(user)
+    return f"{settings.APP_BASE_URL}/reset-password/{uid}/{token}"
+
+
+def find_user_for_reset(login: str) -> User | None:
+    """Ищет действующего сотрудника по логину или почте. Почта должна быть уникальной."""
+    login = (login or "").strip()
+    if not login:
+        return None
+    qs = User.objects.filter(is_active=True, deactivated_at__isnull=True)
+    user = qs.filter(username__iexact=login).first()
+    if user is None and "@" in login:
+        found = list(qs.filter(email__iexact=login)[:2])
+        user = found[0] if len(found) == 1 else None
+    return user
+
+
+def recovery_channels(user: User) -> list[str]:
+    """Куда реально уйдёт ссылка: почта (если указана) и Telegram (если привязан и бот настроен)."""
+    channels = []
+    if user.email:
+        channels.append("email")
+    if user.telegram_chat_id and settings.TELEGRAM_BOT_TOKEN:
+        channels.append("telegram")
+    return channels
+
+
+def request_password_reset(login: str) -> None:
+    """«Забыл пароль». Ответ пользователю всегда одинаковый, чтобы по нему нельзя было узнать,
+    есть ли такой логин. Сама отправка идёт в фоне (Celery), чтобы не выдавать это и по времени ответа."""
+    user = find_user_for_reset(login)
+    if user is None:
+        logger.info("password reset: login not found")
+        return
+    if not recovery_channels(user):
+        logger.warning("password reset: user %s has no email or Telegram", user.username)
+        return
+    if not cache.add(f"pwreset:{user.pk}", 1, RESET_COOLDOWN):
+        return
+    from .tasks import send_password_reset
+
+    uid = str(user.pk)
+    transaction.on_commit(lambda: send_password_reset.delay(uid))
+
+
+def deliver_password_reset(user: User) -> list[str]:
+    """Отправляет ссылку по всем доступным каналам. Возвращает каналы, куда ушло."""
+    from apps.notifications.telegram import NotConfigured, SendError, send_message
+
+    link = password_reset_link(user)
+    hours = max(1, settings.PASSWORD_RESET_TIMEOUT // 3600)
+    text = (
+        f"{user.first_name or user.username}, кто-то (возможно, вы) запросил смену пароля в XPS-PLAST.\n"
+        f"Чтобы задать новый пароль, откройте ссылку: {link}\n"
+        f"Ссылка одноразовая и действует {hours} ч.\n"
+        "Если вы ничего не запрашивали — просто проигнорируйте это сообщение, пароль останется прежним."
+    )
+    sent = []
+    if user.email:
+        try:
+            send_mail("Смена пароля в XPS-PLAST", text, None, [user.email])
+            sent.append("email")
+        except Exception:  # почтовый сервер недоступен — пробуем Telegram
+            logger.exception("password reset: email to %s failed", user.username)
+    if user.telegram_chat_id:
+        try:
+            send_message(user.telegram_chat_id, html.escape(text))
+            sent.append("telegram")
+        except (NotConfigured, SendError):
+            logger.exception("password reset: telegram to %s failed", user.username)
+    logger.info("password reset: link for %s sent via %s", user.username, ",".join(sent) or "nothing")
+    return sent

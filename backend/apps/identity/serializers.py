@@ -105,3 +105,12 @@ class AcceptInvitationSerializer(serializers.Serializer):
         r"^[\w.@+-]{3,150}$", error_messages={"invalid": "Только буквы, цифры и . @ + - _"}
     )
     password = serializers.CharField(min_length=10, trim_whitespace=False)
+
+
+class PasswordResetRequestSerializer(serializers.Serializer):
+    login = serializers.CharField(max_length=254, help_text="Логин или почта")
+
+
+class RecoveryEmailSerializer(serializers.Serializer):
+    email = serializers.EmailField(allow_blank=True)
+    password = serializers.CharField(trim_whitespace=False, help_text="Текущий пароль")
