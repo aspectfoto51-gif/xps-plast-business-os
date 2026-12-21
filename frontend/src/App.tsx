@@ -6,7 +6,7 @@ import { CalendarPage } from './pages/CalendarPage'
 import { GanttPage } from './pages/GanttPage'
 import { HomePage } from './pages/HomePage'
 import { InvitePage, ResetPasswordPage } from './pages/InvitePage'
-import { LoginPage } from './pages/LoginPage'
+import { ForgotPasswordPage, LoginPage } from './pages/LoginPage'
 import { MfaSetupPage } from './pages/MfaSetupPage'
 import { SettingsPage } from './pages/SettingsPage'
 import { NotificationsPage } from './pages/NotificationsPage'
@@ -28,6 +28,7 @@ export default function App() {
     <>
       <Route path="/invite/:token" element={<InvitePage />} />
       <Route path="/reset-password/:uid/:token" element={<ResetPasswordPage />} />
+      <Route path="/forgot-password" element={<ForgotPasswordPage />} />
     </>
   )
   if (!me) {

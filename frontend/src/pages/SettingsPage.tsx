@@ -9,7 +9,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { IconDots, IconUserPlus } from '@tabler/icons-react'
 import { api, ApiError, type Paginated } from '../api/client'
 import { useAuth } from '../auth/AuthContext'
-import { NotifySettingsCard, OrgRulesCard } from '../features/SettingsExtra'
+import { NotifySettingsCard, OrgRulesCard, RecoveryCard } from '../features/SettingsExtra'
 import { DataImportPanel } from '../features/DataImport'
 import { useUsers } from '../components/useUsers'
 import { fmtDateTime } from '../lib/format'
@@ -197,6 +197,7 @@ export function SettingsPage() {
               <Text size="sm">Двухфакторный вход: {me?.mfa_enabled ? 'включён' : 'выключен'}</Text>
             </Stack>
           </Card>
+          <Box mt="md"><RecoveryCard /></Box>
           <Box mt="md"><NotifySettingsCard /></Box>
         </Tabs.Panel>
         <Tabs.Panel value="refs" pt="md">

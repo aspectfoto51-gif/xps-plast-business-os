@@ -1,8 +1,8 @@
 from django.contrib.auth import authenticate, login, logout
 from django.contrib.auth.tokens import default_token_generator
 from django.middleware.csrf import get_token
-from django.utils.encoding import force_bytes, force_str
-from django.utils.http import urlsafe_base64_decode, urlsafe_base64_encode
+from django.utils.encoding import force_str
+from django.utils.http import urlsafe_base64_decode
 from drf_spectacular.utils import extend_schema
 from rest_framework import permissions, serializers, viewsets
 from rest_framework.decorators import action, api_view, permission_classes, throttle_classes
@@ -20,6 +20,8 @@ from .serializers import (
     InvitationSerializer,
     LoginSerializer,
     MeSerializer,
+    PasswordResetRequestSerializer,
+    RecoveryEmailSerializer,
     StaffSerializer,
     UserBriefSerializer,
 )
@@ -134,6 +136,51 @@ def invitation(request, token):
     return Response(MeSerializer(user).data, status=201)
 
 
+class PasswordResetThrottle(LoginThrottle):
+    """Отдельный лимит на «Забыл пароль», чтобы не заваливать почту и Telegram."""
+
+    scope = "password_reset"
+
+
+@extend_schema(request=PasswordResetRequestSerializer, responses={200: dict})
+@api_view(["POST"])
+@permission_classes([permissions.AllowAny])
+@throttle_classes([PasswordResetThrottle])
+def password_reset_request(request):
+    """«Забыл пароль»: отправляет одноразовую ссылку на почту и/или в Telegram сотрудника.
+    Ответ всегда одинаковый — по нему нельзя узнать, существует ли логин."""
+    s = PasswordResetRequestSerializer(data=request.data)
+    s.is_valid(raise_exception=True)
+    services.request_password_reset(s.validated_data["login"])
+    return Response({"ok": True})
+
+
+@extend_schema(request=None, responses={200: dict})
+@api_view(["GET", "PUT"])
+def recovery_settings(request):
+    """Куда придёт ссылка для смены пароля. Сменить почту можно только с текущим паролем."""
+    user = request.user
+    if request.method == "PUT":
+        s = RecoveryEmailSerializer(data=request.data)
+        s.is_valid(raise_exception=True)
+        if not user.check_password(s.validated_data["password"]):
+            raise BusinessRuleError("Неверный текущий пароль.", field_errors={"password": ["Неверный текущий пароль."]})
+        email = s.validated_data["email"].strip()
+        if email and User.objects.filter(email__iexact=email).exclude(pk=user.pk).exists():
+            raise BusinessRuleError(
+                "Эта почта уже указана у другого сотрудника.", field_errors={"email": ["Почта уже занята."]}
+            )
+        user.email = email
+        user.save(update_fields=["email"])
+    return Response(
+        {
+            "email": user.email,
+            "telegram_linked": bool(user.telegram_chat_id),
+            "channels": services.recovery_channels(user),
+        }
+    )
+
+
 @extend_schema(request=None, responses={200: dict})
 @api_view(["POST"])
 @permission_classes([permissions.AllowAny])
@@ -239,12 +286,7 @@ class StaffViewSet(viewsets.ReadOnlyModelViewSet):
 
     @action(detail=True, methods=["post"], url_path="reset-password-link")
     def reset_password_link(self, request, pk=None):
-        from django.conf import settings
-
-        user = self.get_object()
-        uid = urlsafe_base64_encode(force_bytes(user.pk))
-        token = default_token_generator.make_token(user)
-        return Response({"link": f"{settings.APP_BASE_URL}/reset-password/{uid}/{token}"})
+        return Response({"link": services.password_reset_link(self.get_object())})
 
     @action(detail=True, methods=["post"], url_path="reset-mfa")
     def reset_mfa(self, request, pk=None):

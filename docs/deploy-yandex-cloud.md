@@ -81,8 +81,13 @@ docker compose -f docker-compose.prod.yml exec backend \
 - Бот: создать у [@BotFather](https://t.me/BotFather), токен и имя бота передать в Terraform
   (`telegram_bot_token`, `telegram_bot_username`) и сделать `terraform apply` — или добавить новую версию
   секрета в Lockbox вручную. Следующий Deploy сам зарегистрирует вебхук.
-- Письма-приглашения: [Yandex Cloud Postbox](https://yandex.cloud/ru/docs/postbox/) (SMTP). Без почты
-  ссылка-приглашение копируется вручную из интерфейса.
+- Почта (приглашения и «Забыли пароль?»): [Yandex Cloud Postbox](https://yandex.cloud/ru/docs/postbox/) (SMTP).
+  Нужны: подтверждённый домен-отправитель в Postbox, логин/пароль SMTP (`smtp_user`, `smtp_password` в Terraform
+  или в секрете Lockbox) — как только они заданы, письма уходят по-настоящему. Без почты приглашение
+  копируется вручную, а «Забыли пароль?» работает только через Telegram.
+- «Забыли пароль?» отправляет ссылку в фоне через Celery — контейнер `worker` должен быть запущен.
+  Срок ссылки — `PASSWORD_RESET_TIMEOUT_HOURS` (по умолчанию 24). Аварийно, с сервера:
+  `python manage.py recover_access <логин> [--reset-mfa]`.
 
 ## Мониторинг
 

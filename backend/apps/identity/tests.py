@@ -99,3 +99,125 @@ class TestStaffLifecycle:
         assert r.status_code == 200
         emp.refresh_from_db()
         assert emp.check_password("Novyi-parol-123")
+
+
+class TestForgotPassword:
+    """«Забыл пароль» на странице входа."""
+
+    @pytest.fixture(autouse=True)
+    def _clean_cache(self):
+        from django.core.cache import cache
+
+        cache.clear()
+
+    def _request(self, login, capture):
+        with capture(execute=True):
+            return APIClient().post("/api/v1/auth/password-reset/", {"login": login}, format="json")
+
+    def _link_from_mail(self, mailoutbox):
+        assert len(mailoutbox) == 1
+        line = next(w for w in mailoutbox[0].body.split() if "/reset-password/" in w)
+        return line.split("/")[-2:]
+
+    def test_by_username_sends_email_and_link_works(
+        self, make_user, mailoutbox, django_capture_on_commit_callbacks, settings
+    ):
+        settings.CELERY_TASK_ALWAYS_EAGER = True
+        emp = make_user("ivan", role="sales")
+        emp.email = "ivan@example.ru"
+        emp.save()
+        r = self._request("IVAN", django_capture_on_commit_callbacks)
+        assert r.status_code == 200 and r.data == {"ok": True}
+        uid, token = self._link_from_mail(mailoutbox)
+        r = APIClient().post(
+            f"/api/v1/auth/password-reset/{uid}/{token}/", {"password": "Novyi-parol-123"}, format="json"
+        )
+        assert r.status_code == 200
+        # ссылка одноразовая
+        r = APIClient().post(
+            f"/api/v1/auth/password-reset/{uid}/{token}/", {"password": "Drugoi-parol-456"}, format="json"
+        )
+        assert r.status_code == 400
+        emp.refresh_from_db()
+        assert emp.check_password("Novyi-parol-123")
+
+    def test_by_email(self, make_user, mailoutbox, django_capture_on_commit_callbacks, settings):
+        settings.CELERY_TASK_ALWAYS_EAGER = True
+        emp = make_user("ivan", role="sales")
+        emp.email = "ivan@example.ru"
+        emp.save()
+        self._request("Ivan@Example.ru", django_capture_on_commit_callbacks)
+        assert mailoutbox[0].to == ["ivan@example.ru"]
+
+    def test_unknown_login_same_answer_nothing_sent(self, mailoutbox, django_capture_on_commit_callbacks, db):
+        r = self._request("nobody", django_capture_on_commit_callbacks)
+        assert r.status_code == 200 and r.data == {"ok": True}
+        assert mailoutbox == []
+
+    def test_deactivated_gets_nothing(self, make_user, mailoutbox, django_capture_on_commit_callbacks, settings):
+        from django.utils import timezone
+
+        settings.CELERY_TASK_ALWAYS_EAGER = True
+        emp = make_user("ivan", role="sales")
+        emp.email, emp.is_active, emp.deactivated_at = "ivan@example.ru", False, timezone.now()
+        emp.save()
+        self._request("ivan", django_capture_on_commit_callbacks)
+        assert mailoutbox == []
+
+    def test_repeat_request_is_rate_limited(self, make_user, mailoutbox, django_capture_on_commit_callbacks, settings):
+        settings.CELERY_TASK_ALWAYS_EAGER = True
+        emp = make_user("ivan", role="sales")
+        emp.email = "ivan@example.ru"
+        emp.save()
+        self._request("ivan", django_capture_on_commit_callbacks)
+        self._request("ivan", django_capture_on_commit_callbacks)
+        assert len(mailoutbox) == 1
+
+    def test_telegram_channel(self, make_user, django_capture_on_commit_callbacks, settings, monkeypatch):
+        settings.CELERY_TASK_ALWAYS_EAGER = True
+        settings.TELEGRAM_BOT_TOKEN = "t"
+        sent = []
+        monkeypatch.setattr("apps.notifications.telegram.send_message", lambda chat, text: sent.append((chat, text)))
+        emp = make_user("ivan", role="sales")
+        emp.telegram_chat_id = "42"
+        emp.save()
+        self._request("ivan", django_capture_on_commit_callbacks)
+        assert sent and sent[0][0] == "42" and "/reset-password/" in sent[0][1]
+
+    def test_mfa_still_required_after_reset(self, make_user, mailoutbox, django_capture_on_commit_callbacks, settings):
+
+        settings.CELERY_TASK_ALWAYS_EAGER = True
+        owner = make_user("evgeny")
+        owner.email, owner.mfa_enabled, owner.totp_secret = "e@example.ru", True, pyotp.random_base32()
+        owner.save()
+        self._request("evgeny", django_capture_on_commit_callbacks)
+        uid, token = self._link_from_mail(mailoutbox)
+        APIClient().post(f"/api/v1/auth/password-reset/{uid}/{token}/", {"password": "Novyi-parol-123"}, format="json")
+        r = APIClient().post(
+            "/api/v1/auth/login/", {"username": "evgeny", "password": "Novyi-parol-123"}, format="json"
+        )
+        assert r.data.get("mfa_required") is True
+
+    def test_change_recovery_email_needs_password(self, make_user):
+        emp = make_user("ivan", role="sales")
+        c = APIClient()
+        c.force_login(emp)
+        r = c.put("/api/v1/auth/recovery/", {"email": "new@example.ru", "password": "wrong"}, format="json")
+        assert r.status_code == 400
+        r = c.put("/api/v1/auth/recovery/", {"email": "new@example.ru", "password": "x" * 12}, format="json")
+        assert r.status_code == 200 and r.data["channels"] == ["email"]
+        emp.refresh_from_db()
+        assert emp.email == "new@example.ru"
+
+    def test_recover_access_command(self, make_user):
+        from io import StringIO
+
+        from django.core.management import call_command
+
+        owner = make_user("evgeny")
+        owner.mfa_enabled, owner.totp_secret = True, "ABC"
+        owner.save()
+        out = StringIO()
+        call_command("recover_access", "evgeny", "--reset-mfa", stdout=out)
+        owner.refresh_from_db()
+        assert not owner.mfa_enabled and "/reset-password/" in out.getvalue()
