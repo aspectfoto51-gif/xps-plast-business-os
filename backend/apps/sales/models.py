@@ -151,6 +151,8 @@ class Order(OrgModel):
         items = list(self.items.all())
         area = sum((i.area_m2 for i in items), Decimal(0))
         subtotal = sum((i.amount for i in items), Decimal(0))
+        cutting = sum((i.cutting_price * i.quantity for i in items), Decimal(0))
+        inserts = sum((i.inserts_price * i.quantity for i in items), Decimal(0))
         total = subtotal - self.discount_amount + self.services_amount
         if self.vat_mode == self.Vat.INCLUDED:
             vat = total * self.vat_rate / (100 + self.vat_rate)
@@ -164,6 +166,8 @@ class Order(OrgModel):
         return {
             "area_m2": area.quantize(Decimal("0.0001")),
             "subtotal": q(subtotal),
+            "cutting": q(cutting),
+            "inserts": q(inserts),
             "total": q(total),
             "vat": q(vat),
             "grand_total": q(grand),
@@ -181,6 +185,8 @@ class OrderItem(models.Model):
     quantity = models.PositiveIntegerField()
     price_per_m2 = models.DecimalField(max_digits=18, decimal_places=2)
     inserts = models.CharField("Закладные", max_length=300, blank=True)
+    cutting_price = models.DecimalField("Раскрой, ₽ за панель", max_digits=18, decimal_places=2, default=0)
+    inserts_price = models.DecimalField("Закладные, ₽ за панель", max_digits=18, decimal_places=2, default=0)
     note = models.CharField(max_length=300, blank=True)
     exception_approved_by = models.ForeignKey(
         settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.PROTECT, related_name="+"
@@ -195,8 +201,17 @@ class OrderItem(models.Model):
         return Decimal(self.length_mm) * Decimal(self.width_mm) * Decimal(self.quantity) / Decimal(1_000_000)
 
     @property
-    def amount(self) -> Decimal:
+    def panels_amount(self) -> Decimal:
         return self.area_m2 * self.price_per_m2
+
+    @property
+    def extras_amount(self) -> Decimal:
+        """Раскрой и закладные: цена за панель × количество."""
+        return (self.cutting_price + self.inserts_price) * self.quantity
+
+    @property
+    def amount(self) -> Decimal:
+        return self.panels_amount + self.extras_amount
 
     def dimension_problems(self) -> list[str]:
         return self.product_type.check_dimensions(self.length_mm, self.width_mm, self.thickness_mm)

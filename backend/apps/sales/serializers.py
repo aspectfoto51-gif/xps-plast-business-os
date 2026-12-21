@@ -134,12 +134,24 @@ class OrderItemSerializer(serializers.ModelSerializer):
             "quantity",
             "price_per_m2",
             "inserts",
+            "inserts_price",
+            "cutting_price",
             "note",
             "area_m2",
             "amount",
             "problems",
             "exception_approved",
         ]
+
+    def validate_cutting_price(self, v):
+        if v < 0:
+            raise serializers.ValidationError("Цена раскроя не может быть отрицательной.")
+        return v
+
+    def validate_inserts_price(self, v):
+        if v < 0:
+            raise serializers.ValidationError("Цена закладных не может быть отрицательной.")
+        return v
 
     def get_problems(self, obj):
         return obj.dimension_problems()

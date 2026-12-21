@@ -253,15 +253,16 @@ function DealsTab({ openOrder }: { openOrder: (id: string) => void }) {
 
 const emptyItem = (pt?: ProductType): OrderItem => ({
   product_type: pt?.id ?? '', length_mm: 6000, width_mm: Math.min(Math.max(1190, pt?.min_width_mm ?? 0), pt?.max_width_mm ?? 1190), thickness_mm: pt?.thicknesses_mm?.[0] ?? null, color: '',
-  quantity: 1, price_per_m2: priceFor(pt, pt?.thicknesses_mm?.[0]) ?? '', inserts: '', note: '',
+  quantity: 1, price_per_m2: priceFor(pt, pt?.thicknesses_mm?.[0]) ?? '', inserts: '', note: '', cutting_price: 0, inserts_price: 0,
 })
 
 function calcTotals(items: OrderItem[], discount: number, services: number, vatMode: string, vatRate: number) {
   const area = items.reduce((s, i) => s + (i.length_mm * i.width_mm * i.quantity) / 1e6, 0)
-  const subtotal = items.reduce((s, i) => s + ((i.length_mm * i.width_mm * i.quantity) / 1e6) * Number(i.price_per_m2 || 0), 0)
+  const extras = items.reduce((s, i) => s + i.quantity * (Number(i.cutting_price || 0) + Number(i.inserts_price || 0)), 0)
+  const subtotal = items.reduce((s, i) => s + ((i.length_mm * i.width_mm * i.quantity) / 1e6) * Number(i.price_per_m2 || 0), 0) + extras
   const total = subtotal - discount + services
   const vat = vatMode === 'included' ? (total * vatRate) / (100 + vatRate) : vatMode === 'on_top' ? (total * vatRate) / 100 : 0
-  return { area, total, vat, grand: vatMode === 'on_top' ? total + vat : total }
+  return { area, extras, total, vat, grand: vatMode === 'on_top' ? total + vat : total }
 }
 
 function OrderEditor({ order, onSaved }: { order?: Order; onSaved: (o: Order) => void }) {
@@ -313,10 +314,10 @@ function OrderEditor({ order, onSaved }: { order?: Order; onSaved: (o: Order) =>
       </Group>
       <Text fw={600}>2. Панели</Text>
       <ScrollArea>
-        <Table miw={980}>
+        <Table miw={1350}>
           <Table.Thead><Table.Tr><Table.Th>Тип</Table.Th><Table.Th>Длина, мм</Table.Th><Table.Th>Ширина, мм</Table.Th>
             <Table.Th>Толщина</Table.Th><Table.Th>Цвет / RAL</Table.Th><Table.Th>Кол-во</Table.Th><Table.Th>Цена за м²</Table.Th>
-            <Table.Th>м²</Table.Th><Table.Th /></Table.Tr></Table.Thead>
+            <Table.Th>Раскрой, ₽/шт</Table.Th><Table.Th>Закладные</Table.Th><Table.Th>м²</Table.Th><Table.Th>Сумма</Table.Th><Table.Th /></Table.Tr></Table.Thead>
           <Table.Tbody>
             {items.map((it, i) => {
               const pt = typeMap[it.product_type]
@@ -342,7 +343,17 @@ function OrderEditor({ order, onSaved }: { order?: Order; onSaved: (o: Order) =>
                   <Table.Td w={90}><NumberInput value={it.quantity} min={1} onChange={(x) => setItem(i, { quantity: Number(x) })} /></Table.Td>
                   <Table.Td w={120}><NumberInput value={it.price_per_m2 ?? ''} min={0} hideControls thousandSeparator=" "
                     onChange={(x) => setItem(i, { price_per_m2: String(x) })} /></Table.Td>
+                  <Table.Td w={110}><NumberInput value={it.cutting_price ?? ''} min={0} hideControls thousandSeparator=" " placeholder="0"
+                    onChange={(x) => setItem(i, { cutting_price: x === '' ? 0 : String(x) })} /></Table.Td>
+                  <Table.Td w={200}>
+                    <Group gap={4} wrap="nowrap">
+                      <TextInput placeholder="какие" value={it.inserts} onChange={(e) => setItem(i, { inserts: e.currentTarget.value })} style={{ flex: 1 }} />
+                      <NumberInput w={90} value={it.inserts_price ?? ''} min={0} hideControls thousandSeparator=" " placeholder="₽/шт"
+                        onChange={(x) => setItem(i, { inserts_price: x === '' ? 0 : String(x) })} />
+                    </Group>
+                  </Table.Td>
                   <Table.Td>{qty((it.length_mm * it.width_mm * it.quantity) / 1e6)}</Table.Td>
+                  <Table.Td style={{ whiteSpace: 'nowrap' }}>{money((it.length_mm * it.width_mm * it.quantity) / 1e6 * Number(it.price_per_m2 || 0) + it.quantity * (Number(it.cutting_price || 0) + Number(it.inserts_price || 0)))}</Table.Td>
                   <Table.Td><ActionIcon variant="subtle" color="red" onClick={() => setItems(items.filter((_, k) => k !== i))} aria-label="Удалить"><IconTrash size={16} /></ActionIcon></Table.Td>
                 </Table.Tr>
               )
@@ -377,6 +388,7 @@ function OrderEditor({ order, onSaved }: { order?: Order; onSaved: (o: Order) =>
       <Card withBorder bg="gray.0">
         <Group justify="space-between">
           <Text>Площадь: <b>{qty(t.area, 'м²')}</b></Text>
+          {t.extras > 0 && <Text>Раскрой и закладные: {money(t.extras)}</Text>}
           <Text>НДС: {money(t.vat)}</Text>
           <Text size="lg">Итого: <b>{money(t.grand)}</b></Text>
         </Group>
@@ -439,6 +451,8 @@ function OrderView({ order }: { order: Order }) {
         <Card withBorder>
           <Stack gap={4}>
             <KeyValue label="Площадь">{qty(order.totals.area_m2, 'м²')}</KeyValue>
+            {Number(order.totals.cutting || 0) > 0 && <KeyValue label="в т. ч. раскрой">{money(order.totals.cutting)}</KeyValue>}
+            {Number(order.totals.inserts || 0) > 0 && <KeyValue label="в т. ч. закладные">{money(order.totals.inserts)}</KeyValue>}
             <KeyValue label="Сумма без скидки">{money(order.totals.subtotal)}</KeyValue>
             <KeyValue label="НДС">{money(order.totals.vat)}</KeyValue>
             <KeyValue label="Итого к оплате"><b>{money(order.totals.grand_total)}</b></KeyValue>
@@ -452,12 +466,15 @@ function OrderView({ order }: { order: Order }) {
       {!editable && (
         <Table>
           <Table.Thead><Table.Tr><Table.Th>Тип</Table.Th><Table.Th>Размер, мм</Table.Th><Table.Th>Цвет</Table.Th>
-            <Table.Th>Кол-во</Table.Th><Table.Th>м²</Table.Th><Table.Th>Сумма</Table.Th></Table.Tr></Table.Thead>
+            <Table.Th>Кол-во</Table.Th><Table.Th>м²</Table.Th><Table.Th>Раскрой</Table.Th><Table.Th>Закладные</Table.Th><Table.Th>Сумма</Table.Th></Table.Tr></Table.Thead>
           <Table.Tbody>
             {order.items.map((it) => (
               <Table.Tr key={it.id}>
                 <Table.Td>{it.product_type_name}</Table.Td><Table.Td>{it.length_mm}×{it.width_mm}×{it.thickness_mm ?? '—'}</Table.Td>
-                <Table.Td>{it.color}</Table.Td><Table.Td>{it.quantity}</Table.Td><Table.Td>{qty(it.area_m2)}</Table.Td><Table.Td>{money(it.amount)}</Table.Td>
+                <Table.Td>{it.color}</Table.Td><Table.Td>{it.quantity}</Table.Td><Table.Td>{qty(it.area_m2)}</Table.Td>
+                <Table.Td>{Number(it.cutting_price || 0) > 0 ? `${money(it.cutting_price)}/шт` : '—'}</Table.Td>
+                <Table.Td>{[it.inserts, Number(it.inserts_price || 0) > 0 ? `${money(it.inserts_price)}/шт` : ''].filter(Boolean).join(' · ') || '—'}</Table.Td>
+                <Table.Td>{money(it.amount)}</Table.Td>
               </Table.Tr>
             ))}
           </Table.Tbody>

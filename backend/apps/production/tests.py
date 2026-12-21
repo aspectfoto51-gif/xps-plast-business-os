@@ -199,3 +199,33 @@ def test_sales_cannot_start_job(setup, client_for):
     client_for(setup["sales"]).post(f"/api/v1/orders/{o.pk}/submit-to-production/")
     job = ProductionJob.objects.get(order=o)
     assert client_for(setup["sales"]).post(f"/api/v1/production-jobs/{job.pk}/start/").status_code == 403
+
+
+def test_cutting_and_inserts_go_into_order_total(setup, client_for):
+    sales = client_for(setup["sales"])
+    body = {
+        "customer": str(setup["customer"].pk),
+        "due_date": (date.today() + timedelta(days=20)).isoformat(),
+        "vat_mode": "none",
+        "items": [
+            {
+                "product_type": str(setup["pt"].pk),
+                "length_mm": 3000,
+                "width_mm": 1000,
+                "thickness_mm": 50,
+                "quantity": 4,
+                "price_per_m2": "1000",
+                "cutting_price": "500",
+                "inserts": "4 закладные под крепёж",
+                "inserts_price": "250.50",
+            }
+        ],
+    }
+    r = sales.post("/api/v1/orders/", body, format="json")
+    assert r.status_code == 201, r.json()
+    t = r.json()["totals"]
+    # 12 м² × 1000 + 4 × (500 + 250,50)
+    assert (D(str(t["subtotal"])), D(str(t["cutting"])), D(str(t["inserts"]))) == (D(15002), D(2000), D(1002))
+    assert D(str(r.json()["items"][0]["amount"])) == D(15002)
+    body["items"][0]["cutting_price"] = "-1"
+    assert sales.post("/api/v1/orders/", body, format="json").status_code == 400
