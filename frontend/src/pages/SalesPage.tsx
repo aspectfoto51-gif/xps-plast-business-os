@@ -253,12 +253,12 @@ function DealsTab({ openOrder }: { openOrder: (id: string) => void }) {
 
 const emptyItem = (pt?: ProductType): OrderItem => ({
   product_type: pt?.id ?? '', length_mm: 6000, width_mm: Math.min(Math.max(1190, pt?.min_width_mm ?? 0), pt?.max_width_mm ?? 1190), thickness_mm: pt?.thicknesses_mm?.[0] ?? null, color: '',
-  quantity: 1, price_per_m2: priceFor(pt, pt?.thicknesses_mm?.[0]) ?? '', inserts: '', note: '', cutting_price: 0, inserts_price: 0,
+  quantity: 1, price_per_m2: priceFor(pt, pt?.thicknesses_mm?.[0]) ?? '', inserts: '', note: '', cuts_count: 0, cutting_price: 0, inserts_count: 0, inserts_price: 0,
 })
 
 function calcTotals(items: OrderItem[], discount: number, services: number, vatMode: string, vatRate: number) {
   const area = items.reduce((s, i) => s + (i.length_mm * i.width_mm * i.quantity) / 1e6, 0)
-  const extras = items.reduce((s, i) => s + i.quantity * (Number(i.cutting_price || 0) + Number(i.inserts_price || 0)), 0)
+  const extras = items.reduce((s, i) => s + Number(i.cuts_count || 0) * Number(i.cutting_price || 0) + Number(i.inserts_count || 0) * Number(i.inserts_price || 0), 0)
   const subtotal = items.reduce((s, i) => s + ((i.length_mm * i.width_mm * i.quantity) / 1e6) * Number(i.price_per_m2 || 0), 0) + extras
   const total = subtotal - discount + services
   const vat = vatMode === 'included' ? (total * vatRate) / (100 + vatRate) : vatMode === 'on_top' ? (total * vatRate) / 100 : 0
@@ -319,7 +319,7 @@ function OrderEditor({ order, onSaved }: { order?: Order; onSaved: (o: Order) =>
           const pr = problems(it)
           const area = (it.length_mm * it.width_mm * it.quantity) / 1e6
           const panels = area * Number(it.price_per_m2 || 0)
-          const extras = it.quantity * (Number(it.cutting_price || 0) + Number(it.inserts_price || 0))
+          const extras = (Number(it.cuts_count || 0) * Number(it.cutting_price || 0) + Number(it.inserts_count || 0) * Number(it.inserts_price || 0))
           return (
             <Card key={i} withBorder padding="sm">
               <Group justify="space-between" mb="xs">
@@ -329,7 +329,7 @@ function OrderEditor({ order, onSaved }: { order?: Order; onSaved: (o: Order) =>
                   <ActionIcon variant="subtle" color="red" onClick={() => setItems(items.filter((_, k) => k !== i))} aria-label="Удалить позицию"><IconTrash size={16} /></ActionIcon>
                 </Group>
               </Group>
-              <SimpleGrid cols={{ base: 2, sm: 4, lg: 7 }} spacing="sm">
+              <SimpleGrid cols={{ base: 2, sm: 4, lg: 8 }} spacing="sm">
                 <div style={{ gridColumn: 'span 2' }}>
                   <Select label="Тип панели" data={(types.data ?? []).map((x) => ({ value: x.id, label: x.name }))} value={it.product_type || null}
                     placeholder="Выберите" searchable nothingFoundMessage="Нет типов панелей" error={!it.product_type}
@@ -347,11 +347,15 @@ function OrderEditor({ order, onSaved }: { order?: Order; onSaved: (o: Order) =>
                 <NumberInput label="Цена за м², ₽" value={it.price_per_m2 ?? ''} min={0} hideControls thousandSeparator=" "
                   onChange={(x) => setItem(i, { price_per_m2: String(x) })} />
                 <TextInput label="Цвет / RAL" value={it.color} onChange={(e) => setItem(i, { color: e.currentTarget.value })} />
-                <NumberInput label="Раскрой, ₽/панель" value={it.cutting_price ?? ''} min={0} hideControls thousandSeparator=" " placeholder="0"
+                <NumberInput label="Резов (всего), шт" value={it.cuts_count ?? 0} min={0} allowDecimal={false}
+                  onChange={(x) => setItem(i, { cuts_count: Number(x) || 0 })} />
+                <NumberInput label="Цена реза, ₽" value={it.cutting_price ?? ''} min={0} hideControls thousandSeparator=" " placeholder="0"
                   onChange={(x) => setItem(i, { cutting_price: x === '' ? 0 : String(x) })} />
-                <TextInput label="Закладные (какие)" placeholder="например, 4 шт под крепёж" value={it.inserts} style={{ gridColumn: 'span 2' }}
+                <TextInput label="Закладные (какие)" placeholder="например, под крепёж" value={it.inserts} style={{ gridColumn: 'span 2' }}
                   onChange={(e) => setItem(i, { inserts: e.currentTarget.value })} />
-                <NumberInput label="Закладные, ₽/панель" value={it.inserts_price ?? ''} min={0} hideControls thousandSeparator=" " placeholder="0"
+                <NumberInput label="Закладных, шт" value={it.inserts_count ?? 0} min={0} allowDecimal={false}
+                  onChange={(x) => setItem(i, { inserts_count: Number(x) || 0 })} />
+                <NumberInput label="Цена закладной, ₽" value={it.inserts_price ?? ''} min={0} hideControls thousandSeparator=" " placeholder="0"
                   onChange={(x) => setItem(i, { inserts_price: x === '' ? 0 : String(x) })} />
               </SimpleGrid>
               {extras > 0 && <Text size="xs" c="dimmed" mt={6}>Панели {money(panels)} + раскрой и закладные {money(extras)}</Text>}
@@ -362,7 +366,10 @@ function OrderEditor({ order, onSaved }: { order?: Order; onSaved: (o: Order) =>
       <EmptyDictHint dictKey="product-types" show={!!types.data && types.data.length === 0} />
       <Group gap="sm">
         <Button variant="light" leftSection={<IconPlus size={16} />} w="fit-content"
-          onClick={() => setItems([...items, emptyItem(types.data?.[0])])}>Добавить позицию</Button>
+          onClick={() => {
+            const last = items[items.length - 1]  // цены реза и закладной обычно одинаковые — берём из прошлой позиции
+            setItems([...items, { ...emptyItem(types.data?.[0]), cutting_price: last?.cutting_price ?? 0, inserts_price: last?.inserts_price ?? 0 }])
+          }}>Добавить позицию</Button>
         <QuickAdd dictKey="product-types" label="Новый тип панели" onCreated={(r) => {
           const nt = r as unknown as ProductType
           const fill = (it: OrderItem): OrderItem => (it.product_type ? it : { ...it, product_type: nt.id, thickness_mm: nt.thicknesses_mm[0] ?? null, price_per_m2: priceFor(nt, nt.thicknesses_mm[0]) ?? it.price_per_m2 })
@@ -470,8 +477,8 @@ function OrderView({ order }: { order: Order }) {
               <Table.Tr key={it.id}>
                 <Table.Td>{it.product_type_name}</Table.Td><Table.Td>{it.length_mm}×{it.width_mm}×{it.thickness_mm ?? '—'}</Table.Td>
                 <Table.Td>{it.color}</Table.Td><Table.Td>{it.quantity}</Table.Td><Table.Td>{qty(it.area_m2)}</Table.Td>
-                <Table.Td>{Number(it.cutting_price || 0) > 0 ? `${money(it.cutting_price)}/шт` : '—'}</Table.Td>
-                <Table.Td>{[it.inserts, Number(it.inserts_price || 0) > 0 ? `${money(it.inserts_price)}/шт` : ''].filter(Boolean).join(' · ') || '—'}</Table.Td>
+                <Table.Td>{it.cuts_count ? `${it.cuts_count} × ${money(it.cutting_price)}` : '—'}</Table.Td>
+                <Table.Td>{[it.inserts, it.inserts_count ? `${it.inserts_count} × ${money(it.inserts_price)}` : ''].filter(Boolean).join(' · ') || '—'}</Table.Td>
                 <Table.Td>{money(it.amount)}</Table.Td>
               </Table.Tr>
             ))}

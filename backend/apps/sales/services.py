@@ -62,7 +62,9 @@ def snapshot(order: Order) -> dict:
                 "price_per_m2": str(i.price_per_m2),
                 "area_m2": str(i.area_m2.quantize(Decimal("0.0001"))),
                 "inserts": i.inserts,
+                "inserts_count": i.inserts_count,
                 "inserts_price": str(i.inserts_price),
+                "cuts_count": i.cuts_count,
                 "cutting_price": str(i.cutting_price),
             }
             for i in order.items.select_related("product_type")

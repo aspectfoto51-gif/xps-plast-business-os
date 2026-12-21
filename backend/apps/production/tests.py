@@ -215,8 +215,10 @@ def test_cutting_and_inserts_go_into_order_total(setup, client_for):
                 "thickness_mm": 50,
                 "quantity": 4,
                 "price_per_m2": "1000",
+                "cuts_count": 6,
                 "cutting_price": "500",
-                "inserts": "4 закладные под крепёж",
+                "inserts": "закладные под крепёж",
+                "inserts_count": 8,
                 "inserts_price": "250.50",
             }
         ],
@@ -224,8 +226,8 @@ def test_cutting_and_inserts_go_into_order_total(setup, client_for):
     r = sales.post("/api/v1/orders/", body, format="json")
     assert r.status_code == 201, r.json()
     t = r.json()["totals"]
-    # 12 м² × 1000 + 4 × (500 + 250,50)
-    assert (D(str(t["subtotal"])), D(str(t["cutting"])), D(str(t["inserts"]))) == (D(15002), D(2000), D(1002))
-    assert D(str(r.json()["items"][0]["amount"])) == D(15002)
+    # 12 м² × 1000 + 6 резов × 500 + 8 закладных × 250,50
+    assert (D(str(t["subtotal"])), D(str(t["cutting"])), D(str(t["inserts"]))) == (D(17004), D(3000), D(2004))
+    assert D(str(r.json()["items"][0]["amount"])) == D(17004)
     body["items"][0]["cutting_price"] = "-1"
     assert sales.post("/api/v1/orders/", body, format="json").status_code == 400

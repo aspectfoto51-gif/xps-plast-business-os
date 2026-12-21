@@ -26,7 +26,7 @@ export interface Deal {
 export interface OrderItem {
   id?: number; product_type: string; product_type_name?: string; length_mm: number; width_mm: number
   thickness_mm: number | null; color: string; quantity: number; price_per_m2: Num; inserts: string; note: string
-  cutting_price?: Num; inserts_price?: Num
+  cuts_count?: number; cutting_price?: Num; inserts_count?: number; inserts_price?: Num
   area_m2?: string; amount?: string; problems?: string[]; exception_approved?: boolean
 }
 export interface Totals { area_m2: string; subtotal: string; cutting?: string; inserts?: string; total: string; vat: string; grand_total: string; net_revenue: string }
